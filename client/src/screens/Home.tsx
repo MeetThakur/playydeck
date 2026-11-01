@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MAX_NAME_LENGTH, type GameType } from '@whoami/shared';
 import { storedName } from '../lib/gameClient';
 import { useGame } from '../lib/store';
@@ -46,6 +46,16 @@ export function Home() {
   const [code, setCode] = useState(invite);
   const [selectedGame, setSelectedGame] = useState<GameType>('battleship');
   const waking = !state.everConnected;
+  // A cold start takes up to a minute; past that something is probably wrong, so say so instead of spinning forever.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waking) {
+      setSlow(false);
+      return;
+    }
+    const t = setTimeout(() => setSlow(true), 45_000);
+    return () => clearTimeout(t);
+  }, [waking]);
   const trimmed = name.trim();
   const canCreate = !waking && !state.pending && trimmed.length > 0;
   const canJoin = canCreate && code.length >= 4;
@@ -114,6 +124,11 @@ export function Home() {
             <p className="mt-0.5 text-xs text-ink-soft">
               Hosting sleeps when inactive to save energy. First connection can take up to a minute.
             </p>
+            {slow && (
+              <p className="mt-1.5 text-xs font-bold text-ink">
+                Taking longer than usual. Try reloading in a minute; if it keeps happening the game server may be down.
+              </p>
+            )}
           </div>
         </div>
       )}

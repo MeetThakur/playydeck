@@ -148,6 +148,11 @@ The frontend is a static site; the backend needs a host that supports WebSockets
 
 Check it: `curl https://<server>/health` → `{"ok":true}`.
 
+> **Stuck on "Waking up the server…"?** If `/health` answers but the site never connects, the server is rejecting the browser's origin. `CLIENT_ORIGIN` must list
+> **every** frontend URL you serve the site from, comma separated and exact (e.g. `https://my-site.vercel.app,https://my-old-name.vercel.app`). Changing the frontend's
+> domain means updating it on the server and redeploying. You can test it with
+> `curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://<frontend>' 'https://<server>/socket.io/?EIO=4&transport=polling'` (200 = allowed, 403 = blocked).
+
 ### 2. Frontend (Vercel, Netlify or Cloudflare Pages)
 
 Connect the repo, with the **repository root** as the project root (it's an npm workspace), and set:
