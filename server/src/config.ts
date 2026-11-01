@@ -46,7 +46,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   };
   cfg.port = int(env.PORT, cfg.port);
   if (env.CLIENT_ORIGIN) {
-    cfg.clientOrigins = env.CLIENT_ORIGIN.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+    // Commas and/or whitespace (a hosting dashboard often stores one origin per line); an origin never contains either.
+    cfg.clientOrigins = env.CLIENT_ORIGIN.split(/[\s,]+/).map((s) => s.replace(/\/$/, '')).filter(Boolean);
   } else if (env.NODE_ENV === 'production') {
     throw new Error('CLIENT_ORIGIN must be set in production');
   }

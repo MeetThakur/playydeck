@@ -10,6 +10,11 @@ describe('loadConfig', () => {
     const c = loadConfig({ PORT: '8080', CLIENT_ORIGIN: 'https://a.app/, https://b.app', TRUST_PROXY_HOPS: '1', MAX_ROOMS_PER_IP: '2' });
     expect(c).toMatchObject({ port: 8080, clientOrigins: ['https://a.app', 'https://b.app'], trustProxyHops: 1, maxRoomsPerIp: 2 });
   });
+  it('accepts origins separated by newlines or spaces as well as commas', () => {
+    const c = loadConfig({ CLIENT_ORIGIN: 'https://a.app\nhttps://b.app/, https://c.app  https://d.app\n' });
+    expect(c.clientOrigins).toEqual(['https://a.app', 'https://b.app', 'https://c.app', 'https://d.app']);
+  });
+
   it('refuses to start in production without CLIENT_ORIGIN', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/CLIENT_ORIGIN/);
     expect(loadConfig({ NODE_ENV: 'production', CLIENT_ORIGIN: 'https://x.app' }).clientOrigins).toEqual(['https://x.app']);
