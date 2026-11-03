@@ -10,6 +10,7 @@ import {
   type RoomSnapshot,
   type SessionPayload,
   type SettingsPatch,
+  type StorychainSettingsPatch,
 } from '@whoami/shared';
 
 export interface Toast {
@@ -210,6 +211,15 @@ export class GameClient {
   }
   battleshipFire(targetId: string, x: number, y: number): void {
     this.send('battleship_fire', { targetId, x, y });
+  }
+  updateStorychainSettings(settings: StorychainSettingsPatch): void {
+    this.send('update_storychain_settings', { settings });
+  }
+  storychainSubmitSentence(text: string): void {
+    this.send('storychain_submit_sentence', { text });
+  }
+  storychainReact(sentenceId: string, emoji: string): void {
+    this.send('storychain_react', { sentenceId, emoji });
   }
   startGame = (): void => this.send('start_game');
   ask = (text: string): void => this.send('submit_question', { text });

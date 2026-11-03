@@ -52,6 +52,25 @@ export const BATTLESHIP_FLEET_DEF: readonly FleetShipDef[] = [
   { id: 'destroyer', name: 'Destroyer', size: 2 },
 ] as const;
 
+// ---------- Storychain constants ----------
+export const STORYCHAIN_MIN_PLAYERS = 2;
+export const STORYCHAIN_MAX_PLAYERS = 8;
+export const STORYCHAIN_ROUNDS_OPTIONS = [2, 3, 5] as const;
+export const STORYCHAIN_TURN_TIMEOUT_OPTIONS = [null, 30, 45, 60, 90] as const;
+export const STORYCHAIN_MAX_SENTENCE_LENGTH = 280;
+export const STORYCHAIN_MAX_PROMPT_LENGTH = 200;
+
+export const STORYCHAIN_STARTER_PROMPTS = [
+  'It was a rainy Tuesday night when the elevator doors opened to an ancient Aztec temple.',
+  'The secret recipe for the world’s most popular soda had vanished from the vault.',
+  'Captain Sterling realized the radar blip was not an asteroid, but a giant floating teapot.',
+  'Nobody believed grandma when she claimed her pet parrot was a retired CIA operative.',
+  'The museum guard woke up to find every portrait in the Renaissance wing winking at him.',
+  'Deep beneath the subway tracks of New York, a hidden underground pizza kingdom thrived.',
+  'The time machine had one glaring design flaw: it only traveled backward by forty-five minutes.',
+  'At exactly midnight, every smartphone in the room simultaneously chimed with a message: "Look behind you."',
+] as const;
+
 /** How long a disconnected player is waited for before the game moves on. */
 export const DISCONNECT_GRACE_MS = 60_000;
 /** Fixed display time for revealed answers before the turn auto-advances. */

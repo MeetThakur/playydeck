@@ -28,6 +28,14 @@ import {
   type BattleshipGameEvent,
 } from './battleship/index.js';
 import {
+  createStorychainRoom,
+  nextStorychainDeadline,
+  reduceStorychain,
+  snapshotForStorychain,
+  type StorychainAction,
+  type StorychainGameEvent,
+} from './storychain/index.js';
+import {
   createRoom,
   nextDeadline,
   reduce,
@@ -149,6 +157,12 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     if (room.gameType === 'battleship' && room.battleshipState) {
       for (const [playerId, sid] of room.sockets) {
         if (sid !== skipSocket) io.to(sid).emit('room_updated', snapshotForBattleship(room.battleshipState, playerId, clock()));
+      }
+      return;
+    }
+    if (room.gameType === 'storychain' && room.storychainState) {
+      for (const [playerId, sid] of room.sockets) {
+        if (sid !== skipSocket) io.to(sid).emit('room_updated', snapshotForStorychain(room.storychainState, playerId, clock()));
       }
       return;
     }
@@ -407,6 +421,80 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     return true;
   }
 
+  function emitStorychainEvents(room: Room, events: StorychainGameEvent[]): void {
+    for (const e of events) {
+      switch (e.type) {
+        case 'game_started':
+        case 'storychain_sentence_submitted':
+        case 'storychain_turn_changed':
+        case 'storychain_game_over':
+        case 'storychain_reaction_updated':
+        case 'player_disconnected':
+        case 'player_reconnected': {
+          const { type, ...payload } = e;
+          emitToRoom(room, type, payload);
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+
+  function scheduleStorychain(room: Room): void {
+    if (room.wake) clearTimeout(room.wake);
+    room.wake = null;
+    if (!room.storychainState) return;
+    const at = nextStorychainDeadline(room.storychainState);
+    if (at === null) return;
+    const lead = at - clock();
+    const delay = lead <= 0 ? 1000 : lead + 5;
+    room.wake = setTimeout(() => {
+      room.wake = null;
+      if (!registry.get(room.code) || !room.storychainState) return;
+      const t = room.storychainState.timer;
+      if (t && t.deadline !== null && clock() >= t.deadline) {
+        dispatchStorychain(room, { type: 'expire', seq: t.seq });
+      }
+      dispatchStorychain(room, { type: 'sweep' });
+    }, delay);
+  }
+
+  function dispatchStorychain(
+    room: Room,
+    action: StorychainAction,
+    socket?: GameSocket,
+    skipSocket?: string,
+  ): boolean {
+    if (!room.storychainState) return false;
+    const res = reduceStorychain(room.storychainState, action, {
+      now: clock(),
+      timerScale: config.timerScale,
+    });
+    if (res.error) {
+      if (socket) sendError(socket, ErrorCode.INVALID_INPUT, res.error, 'actionId' in action ? action.actionId : undefined);
+      return false;
+    }
+    room.storychainState = res.state;
+    for (const e of res.events) {
+      if (e.type !== 'player_removed') continue;
+      const selfInitiated = action.type === 'leave' && action.playerId === e.playerId;
+      unbind(
+        room,
+        e.playerId,
+        selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' },
+      );
+    }
+    emitStorychainEvents(room, res.events);
+    broadcastSnapshots(room, skipSocket);
+    if (room.storychainState.players.length === 0) registry.delete(room.code);
+    else {
+      touchEmpty(room);
+      scheduleStorychain(room);
+    }
+    return true;
+  }
+
   function bind(room: Room, socket: GameSocket, playerId: string): void {
     room.sockets.set(playerId, socket.id);
     room.emptySince = null;
@@ -421,6 +509,10 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     if (room.gameType === 'battleship' && room.battleshipState) {
       const token = room.battleshipState.players.find((p) => p.id === playerId)!.token;
       return { playerId, reconnectToken: token, snapshot: snapshotForBattleship(room.battleshipState, playerId, clock()) };
+    }
+    if (room.gameType === 'storychain' && room.storychainState) {
+      const token = room.storychainState.players.find((p) => p.id === playerId)!.token;
+      return { playerId, reconnectToken: token, snapshot: snapshotForStorychain(room.storychainState, playerId, clock()) };
     }
     const token = room.state!.players.find((p) => p.id === playerId)!.token;
     return { playerId, reconnectToken: token, snapshot: snapshotFor(room.state!, playerId, clock()) };
@@ -500,6 +592,18 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         registry.add(room);
         bind(room, socket, playerId);
         socket.emit('room_created', sessionPayload(room, playerId));
+      } else if (gameType === 'storychain') {
+        const storychainState = createStorychainRoom(
+          code,
+          playerId,
+          p.name.replace(/\s+/g, ' '),
+          newReconnectToken(),
+          clock(),
+        );
+        const room: Room = { code, gameType: 'storychain', storychainState, creatorIp: ip, sockets: new Map(), emptySince: null, wake: null };
+        registry.add(room);
+        bind(room, socket, playerId);
+        socket.emit('room_created', sessionPayload(room, playerId));
       } else {
         const state = createRoom({
           code,
@@ -536,6 +640,13 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
           socket,
           socket.id,
         );
+      } else if (room.gameType === 'storychain') {
+        ok = dispatchStorychain(
+          room,
+          { type: 'join', actionId: p.actionId, playerId, name: p.name, token: newReconnectToken() },
+          socket,
+          socket.id,
+        );
       } else {
         ok = dispatch(
           room,
@@ -557,7 +668,9 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         ? room.barricadeState?.players ?? []
         : room.gameType === 'battleship'
           ? room.battleshipState?.players ?? []
-          : room.state?.players ?? [];
+          : room.gameType === 'storychain'
+            ? room.storychainState?.players ?? []
+            : room.state?.players ?? [];
       const player = players.find((x) => safeEqual(x.token, p.reconnectToken));
       if (!player) return reject(ErrorCode.SESSION_INVALID, 'Your session has expired. Please rejoin.');
       const old = room.sockets.get(player.id);
@@ -569,6 +682,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
       } else {
         dispatch(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
       }
@@ -586,6 +701,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
       } else {
         dispatch(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
       }
@@ -602,6 +719,27 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       const { room, playerId } = current();
       if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'update_battleship_settings', actionId: p.actionId, playerId, settings: p.settings }, socket);
+      }
+    });
+
+    on('update_storychain_settings', (p) => {
+      const { room, playerId } = current();
+      if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'update_storychain_settings', actionId: p.actionId, playerId, settings: p.settings }, socket);
+      }
+    });
+
+    on('storychain_submit_sentence', (p) => {
+      const { room, playerId } = current();
+      if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'storychain_submit_sentence', actionId: p.actionId, playerId, text: p.text }, socket);
+      }
+    });
+
+    on('storychain_react', (p) => {
+      const { room, playerId } = current();
+      if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'storychain_react', actionId: p.actionId, playerId, sentenceId: p.sentenceId, emoji: p.emoji }, socket);
       }
     });
 
@@ -655,7 +793,11 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
 
     on('skip_turn', (p) => {
       const { room, playerId } = current();
-      dispatch(room, { type: 'skip_turn', actionId: p.actionId, playerId }, socket);
+      if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'skip_turn', actionId: p.actionId, playerId }, socket);
+      } else {
+        dispatch(room, { type: 'skip_turn', actionId: p.actionId, playerId }, socket);
+      }
     });
 
     on('submit_guess', (p) => {
@@ -679,6 +821,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'restart_game', actionId: p.actionId, playerId }, socket);
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'restart_game', actionId: p.actionId, playerId }, socket);
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'restart_game', actionId: p.actionId, playerId }, socket);
       } else {
         dispatch(room, { type: 'restart_round', actionId: p.actionId, playerId }, socket);
       }
@@ -690,6 +834,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
       } else {
         dispatch(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
       }
@@ -701,6 +847,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
       } else {
         dispatch(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
       }
@@ -712,6 +860,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
       } else {
         dispatch(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
       }
@@ -727,6 +877,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         dispatchBarricade(room, { type: 'disconnect', playerId: s.playerId });
       } else if (room.gameType === 'battleship') {
         dispatchBattleship(room, { type: 'disconnect', playerId: s.playerId });
+      } else if (room.gameType === 'storychain') {
+        dispatchStorychain(room, { type: 'disconnect', playerId: s.playerId });
       } else {
         dispatch(room, { type: 'disconnect', playerId: s.playerId });
       }

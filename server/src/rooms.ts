@@ -2,6 +2,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { GameType } from '@whoami/shared';
 import type { BarricadeGameState } from './barricade/index.js';
 import type { BattleshipGameState } from './battleship/index.js';
+import type { StorychainGameState } from './storychain/index.js';
 import { type GameState, generateRoomCode } from './game/index.js';
 
 export interface Room {
@@ -10,6 +11,7 @@ export interface Room {
   state?: GameState;
   barricadeState?: BarricadeGameState;
   battleshipState?: BattleshipGameState;
+  storychainState?: StorychainGameState;
   creatorIp: string;
   /** playerId -> socket id of the player's current connection. */
   sockets: Map<string, string>;

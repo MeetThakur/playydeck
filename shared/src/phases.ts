@@ -41,6 +41,7 @@ export const GameType = {
   BLINDSPOT: 'blindspot',
   BARRICADE: 'barricade',
   BATTLESHIP: 'battleship',
+  STORYCHAIN: 'storychain',
 } as const;
 export type GameType = (typeof GameType)[keyof typeof GameType];
 
@@ -60,6 +61,14 @@ export const BattleshipPhase = {
   GAME_OVER: 'GAME_OVER',
 } as const;
 export type BattleshipPhase = (typeof BattleshipPhase)[keyof typeof BattleshipPhase];
+
+export const StorychainPhase = {
+  LOBBY: 'LOBBY',
+  PLAYING: 'PLAYING',
+  PAUSED: 'PAUSED',
+  REVEAL: 'REVEAL',
+} as const;
+export type StorychainPhase = (typeof StorychainPhase)[keyof typeof StorychainPhase];
 
 export const ErrorCode = {
   WRONG_PHASE: 'WRONG_PHASE',

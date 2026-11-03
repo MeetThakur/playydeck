@@ -14,6 +14,10 @@ import {
   MAX_NAME_LENGTH,
   MAX_QUESTION_LENGTH,
   MAX_RAW_LIST_LINES,
+  STORYCHAIN_MAX_PROMPT_LENGTH,
+  STORYCHAIN_MAX_SENTENCE_LENGTH,
+  STORYCHAIN_ROUNDS_OPTIONS,
+  STORYCHAIN_TURN_TIMEOUT_OPTIONS,
   TURN_TIMEOUT_OPTIONS,
 } from './constants.js';
 import {
@@ -24,6 +28,7 @@ import {
   Phase,
   RoundEndReason,
   SkipReason,
+  StorychainPhase,
   TimeoutAction,
   TimerKind,
 } from './phases.js';
@@ -40,7 +45,13 @@ export const TimerKindSchema = z.enum(values(TimerKind));
 export const GameTypeSchema = z.enum(values(GameType)).default('blindspot');
 export const BarricadePhaseSchema = z.enum(values(BarricadePhase));
 export const BattleshipPhaseSchema = z.enum(values(BattleshipPhase));
-export const AnyPhaseSchema = z.union([PhaseSchema, BarricadePhaseSchema, BattleshipPhaseSchema]);
+export const StorychainPhaseSchema = z.enum(values(StorychainPhase));
+export const AnyPhaseSchema = z.union([
+  PhaseSchema,
+  BarricadePhaseSchema,
+  BattleshipPhaseSchema,
+  StorychainPhaseSchema,
+]);
 
 const literalUnion = <T extends readonly (number | null)[]>(opts: T) =>
   z.union(opts.map((o) => z.literal(o)) as unknown as [z.ZodLiteral<number | null>, ...z.ZodLiteral<number | null>[]]);
@@ -212,6 +223,67 @@ export const BattleshipSnapshotSchema = z.object({
 });
 export type BattleshipSnapshot = z.infer<typeof BattleshipSnapshotSchema>;
 
+// ---------- Storychain Settings & Game Schemas ----------
+
+export const StorychainSettingsSchema = z.object({
+  mode: z.enum(['open', 'pass_the_note']).default('pass_the_note'),
+  roundsPerPlayer: z.union([z.literal(2), z.literal(3), z.literal(5)]).default(3),
+  turnTimeoutSec: literalUnion(STORYCHAIN_TURN_TIMEOUT_OPTIONS).default(60),
+  prompt: z.string().max(STORYCHAIN_MAX_PROMPT_LENGTH).default(''),
+});
+export type StorychainSettings = z.infer<typeof StorychainSettingsSchema>;
+
+export const StorychainSettingsPatchSchema = z
+  .object({
+    mode: z.enum(['open', 'pass_the_note']),
+    roundsPerPlayer: z.union([z.literal(2), z.literal(3), z.literal(5)]),
+    turnTimeoutSec: literalUnion(STORYCHAIN_TURN_TIMEOUT_OPTIONS),
+    prompt: z.string().max(STORYCHAIN_MAX_PROMPT_LENGTH),
+  })
+  .partial()
+  .strict();
+export type StorychainSettingsPatch = z.infer<typeof StorychainSettingsPatchSchema>;
+
+export const DEFAULT_STORYCHAIN_SETTINGS: StorychainSettings = {
+  mode: 'pass_the_note',
+  roundsPerPlayer: 3,
+  turnTimeoutSec: 60,
+  prompt: '',
+};
+
+export const StorychainSentenceSchema = z.object({
+  id: z.string(),
+  turn: z.number().int(),
+  authorId: z.string(),
+  authorName: z.string(),
+  authorColor: z.string(),
+  text: z.string(),
+  timestamp: z.number(),
+  reactions: z.record(z.string(), z.array(z.string())).default({}),
+});
+export type StorychainSentence = z.infer<typeof StorychainSentenceSchema>;
+
+export const StorychainSnapshotSchema = z.object({
+  phase: StorychainPhaseSchema,
+  settings: StorychainSettingsSchema,
+  currentTurnPlayerId: z.string().nullable(),
+  currentRound: z.number().int(),
+  totalRounds: z.number().int(),
+  turnNumber: z.number().int(),
+  totalTurns: z.number().int(),
+  /** All visible sentences for the viewer (masked or full depending on phase and mode) */
+  sentences: z.array(StorychainSentenceSchema),
+  /** The last sentence written (for immediate reference in pass_the_note mode) */
+  lastSentence: StorychainSentenceSchema.nullable(),
+  prompt: z.string(),
+  wordCount: z.number().int(),
+  sentenceCount: z.number().int(),
+  timer: z
+    .object({ deadline: z.number().nullable(), paused: z.boolean() })
+    .nullable(),
+});
+export type StorychainSnapshot = z.infer<typeof StorychainSnapshotSchema>;
+
 // ---------- Lists ----------
 
 export const ListSelectionSchema = z.discriminatedUnion('kind', [
@@ -281,6 +353,19 @@ export const BattleshipFireSchema = z.object({
   x: z.number().int().min(0).max(9),
   y: z.number().int().min(0).max(9),
 });
+export const UpdateStorychainSettingsSchema = z.object({
+  actionId,
+  settings: StorychainSettingsPatchSchema,
+});
+export const StorychainSubmitSentenceSchema = z.object({
+  actionId,
+  text: text(STORYCHAIN_MAX_SENTENCE_LENGTH),
+});
+export const StorychainReactSchema = z.object({
+  actionId,
+  sentenceId: z.string(),
+  emoji: z.string().min(1).max(16),
+});
 export const StartGameSchema = z.object({ actionId });
 export const SubmitQuestionSchema = z.object({
   actionId,
@@ -316,6 +401,9 @@ export const clientEventSchemas = {
   update_battleship_settings: UpdateBattleshipSettingsSchema,
   battleship_place_ships: BattleshipPlaceShipsSchema,
   battleship_fire: BattleshipFireSchema,
+  update_storychain_settings: UpdateStorychainSettingsSchema,
+  storychain_submit_sentence: StorychainSubmitSentenceSchema,
+  storychain_react: StorychainReactSchema,
   start_game: StartGameSchema,
   submit_question: SubmitQuestionSchema,
   submit_answer: SubmitAnswerSchema,
@@ -444,6 +532,7 @@ export const RoomSnapshotSchema = z.object({
   results: RoundResultsSchema.nullable(),
   barricade: BarricadeSnapshotSchema.nullable().optional(),
   battleship: BattleshipSnapshotSchema.nullable().optional(),
+  storychain: StorychainSnapshotSchema.nullable().optional(),
 });
 export type RoomSnapshot = z.infer<typeof RoomSnapshotSchema>;
 
@@ -471,6 +560,10 @@ export const serverEventNames = [
   'battleship_player_eliminated',
   'battleship_turn_changed',
   'battleship_game_over',
+  'storychain_sentence_submitted',
+  'storychain_turn_changed',
+  'storychain_game_over',
+  'storychain_reaction_updated',
 ] as const;
 export type ServerEventName = (typeof serverEventNames)[number];
 

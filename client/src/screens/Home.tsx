@@ -37,6 +37,14 @@ const GAMES: {
     howTo: 'Ask one Yes / No question or make one guess per turn. First to crack their identity scores most.',
     selected: 'border-coral bg-coral/15 ring-2 ring-coral/50',
   },
+  {
+    id: 'storychain',
+    name: 'Storychain',
+    players: '2–8 players',
+    pitch: 'Pass the tale, twist the plot one line at a time.',
+    howTo: 'Take turns writing a sentence to continue the story. Read the full manuscript and react at the end!',
+    selected: 'border-violet bg-violet/15 ring-2 ring-violet/50',
+  },
 ];
 
 export function Home() {
@@ -162,7 +170,7 @@ export function Home() {
         {!invite && (
           <div>
             <p className="label">Choose a game to host</p>
-            <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Game">
+            <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Game">
               {GAMES.map((g) => {
                 const on = g.id === selectedGame;
                 return (

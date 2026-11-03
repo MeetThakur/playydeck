@@ -10,6 +10,7 @@ import { Game } from './screens/Game';
 import { Results } from './screens/Results';
 import { BarricadeScreen } from './screens/barricade/BarricadeGame';
 import { BattleshipScreen } from './screens/battleship/BattleshipGame';
+import { StorychainScreen } from './screens/storychain/StorychainGame';
 
 export function App() {
   const { state } = useGame();
@@ -22,6 +23,8 @@ export function App() {
     screen = <BarricadeScreen snapshot={s} />;
   } else if (s.gameType === 'battleship') {
     screen = <BattleshipScreen snapshot={s} />;
+  } else if (s.gameType === 'storychain') {
+    screen = <StorychainScreen snapshot={s} />;
   } else if (s.phase === Phase.LOBBY) {
     screen = <Lobby snapshot={s} />;
   } else if (s.phase === Phase.ROUND_RESULTS && s.results) {
@@ -67,7 +70,9 @@ export function App() {
                     ? 'BARRICADE'
                     : s.gameType === 'battleship'
                       ? 'BATTLESHIP'
-                      : 'BLINDSPOT'}
+                      : s.gameType === 'storychain'
+                        ? 'STORYCHAIN'
+                        : 'BLINDSPOT'}
                 </span>
                 <span className="inline-flex h-9 items-center rounded-xl border-2 border-border bg-amber px-2.5 text-xs font-black tracking-widest text-ink font-mono shadow-[0_2px_0_0_var(--color-shadow)]">
                   {s.code}
