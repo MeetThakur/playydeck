@@ -54,6 +54,20 @@
   --accent: light-dark(#3a1e02, #ffd95a);
   --on-accent: light-dark(#ffeecb, #2a1f00);
 }
+[data-table="rankpanic"] {
+  --table: light-dark(#ff9377, #7a2418);
+  --table-deep: light-dark(#f27456, #5e180f);
+  --table-lite: light-dark(#ffb29c, #983425);
+  --on-table: light-dark(#3d0d05, #fff0ea);
+  --on-table-soft: light-dark(#6e2315, #f3b9a9);
+}
+[data-table="forgery"] {
+  --table: light-dark(#62d3c6, #0b4b48);
+  --table-deep: light-dark(#40b9ab, #073836);
+  --table-lite: light-dark(#8ce4d9, #136660);
+  --on-table: light-dark(#04302c, #e6fbf7);
+  --on-table-soft: light-dark(#14534d, #9fd8cf);
+}
 /* Derived per table, so they must be computed wherever a table is set. */
 :root, [data-table] {
   --tray: light-dark(color-mix(in oklab, #fff 93%, var(--table)), color-mix(in oklab, #120d14 78%, var(--table)));
@@ -143,6 +157,15 @@
 [data-table="storychain"] .cloth, .cloth[data-table="storychain"] {
   --w: color-mix(in oklab, var(--table-deep) 45%, transparent);
   --weave: repeating-linear-gradient(0deg, transparent 0 38px, var(--w) 38px 40px);
+}
+
+[data-table="rankpanic"] .cloth, .cloth[data-table="rankpanic"] {
+  --w: color-mix(in oklab, var(--table-deep) 42%, transparent);
+  --weave: repeating-linear-gradient(135deg, var(--w) 0 26px, transparent 26px 78px);
+}
+[data-table="forgery"] .cloth, .cloth[data-table="forgery"] {
+  --w: color-mix(in oklab, var(--table-deep) 42%, transparent);
+  --weave: repeating-linear-gradient(90deg, var(--w) 0 3px, transparent 3px 64px);
 }
 
 /* Lacquered controls: a lip along the bottom edge that flattens when pressed. */

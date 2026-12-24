@@ -170,3 +170,100 @@ describe('reactions', () => {
     await vi.waitFor(() => expect(twin.errors).toEqual(['NAME_TAKEN']));
   });
 });
+
+describe('drawing over the wire', () => {
+  it('does not send everybody a snapshot for every pencil stroke, and refuses scribbles that are not drawings', async () => {
+    server.config.timerScale = 0.05;
+    const all = await room('forgery', 'Maya', 'Leo', 'Priya');
+    const [host, guest] = all;
+    host!.send('update_forgery_settings', { settings: { lookSec: 4, drawSec: 75 } });
+    host!.send('start_game');
+    await vi.waitFor(() => expect(guest!.snap!.phase).toBe('DRAW'));
+    expect(all.filter((c) => c.snap!.forgery!.youAreForger)).toHaveLength(1);
+    let updates = 0;
+    guest!.socket.on('room_updated', () => { updates++; });
+    for (let i = 0; i < 20; i++) host!.send('forgery_stroke', { stroke: { ink: 1, nib: 1, points: [i, i, i + 9, i] } });
+    for (const points of [[1, 2, 3], [1, 2000], [], [1.5, 2]]) host!.send('forgery_stroke', { stroke: { ink: 1, nib: 1, points } });
+    await vi.waitFor(() => expect(host!.errors).toEqual(Array(4).fill('PAYLOAD_INVALID')));
+    expect(updates).toBe(0);
+    for (const c of all) c.send('forgery_done', { done: true });
+    await vi.waitFor(() => expect(guest!.snap!.phase).toBe('VOTE'));
+    const mine = guest!.snap!.forgery!.players.find((p) => p.id === host!.snap!.youId)!;
+    expect(mine.drawing).toHaveLength(20);
+  });
+
+  it('plays Rank Panic through, and rejects a ranking with a repeat', async () => {
+    const all = await room('dibs', 'Maya', 'Leo', 'Priya');
+    const host = all[0]!;
+    host.send('change_game', { gameType: 'rankpanic' });
+    await vi.waitFor(() => expect(host.snap!.gameType).toBe('rankpanic'));
+    host.send('start_game');
+    await vi.waitFor(() => expect(host.snap!.phase).toBe('RANK'));
+    host.send('rankpanic_order', { order: [0, 0, 1, 2, 3], locked: true });
+    await vi.waitFor(() => expect(host.errors).toEqual(['PAYLOAD_INVALID']));
+    for (let round = 1; round <= 3; round++) {
+      await vi.waitFor(() => expect(all.every((c) => c.snap!.phase === 'RANK' && c.snap!.rankpanic!.round === round)).toBe(true));
+      for (const c of all) c.send('rankpanic_order', { order: [4, 2, 0, 1, 3], locked: true });
+      await vi.waitFor(() => expect(host.snap!.phase).toBe('REVEAL'));
+      host.send('next_round');
+    }
+    await vi.waitFor(() => expect(host.snap!.phase).toBe('GAME_OVER'));
+    // Three perfect reads each way: everyone finishes level, and everyone gets the win.
+    expect(Object.values(host.snap!.wins!)).toEqual([1, 1, 1]);
+  });
+});
+
+describe('choosing a character', () => {
+  const look = (color: string, hat = 'tophat') => ({ color, shape: 'heart', hat });
+  async function pair(a: object, b: object) {
+    const host = client();
+    host.send('create_room', { name: 'Maya', gameType: 'dibs', look: a });
+    await vi.waitFor(() => expect(host.snap).toBeTruthy());
+    const guest = client();
+    guest.send('join_room', { name: 'Leo', roomCode: host.snap!.code, look: b });
+    await vi.waitFor(() => expect(guest.snap).toBeTruthy());
+    return [host, guest] as const;
+  }
+  const colors = (c: { snap: RoomSnapshot | null }) => c.snap!.players.map((p) => p.color);
+
+  it('gives you what you asked for, but never the same colour as somebody else', async () => {
+    const [host, guest] = await pair(look('teal'), look('teal', 'halo'));
+    expect(colors(guest)[0]).toBe('teal');
+    expect(colors(guest)[1]).not.toBe('teal');
+    expect(guest.snap!.looks![guest.snap!.youId]).toEqual({ shape: 'heart', hat: 'halo' });
+    await vi.waitFor(() => expect(host.snap!.looks![guest.snap!.youId]).toEqual({ shape: 'heart', hat: 'halo' }));
+    expect(colors(host)).toEqual(colors(guest));
+  });
+
+  it('can be changed in the lobby, not during a game', async () => {
+    const [host, guest] = await pair(look('teal'), look('pink'));
+    guest.send('set_look', { look: look('teal', 'bow') });
+    await vi.waitFor(() => expect(guest.errors).toEqual(['NOT_ALLOWED']));
+    expect(colors(guest)).toEqual(['teal', 'pink']);
+    guest.send('set_look', { look: look('lime', 'bow') });
+    await vi.waitFor(() => expect(colors(host)).toEqual(['teal', 'lime']));
+    host.send('start_game');
+    await vi.waitFor(() => expect(guest.snap!.phase).toBe('CALL'));
+    guest.send('set_look', { look: look('coral') });
+    await vi.waitFor(() => expect(guest.errors).toEqual(['NOT_ALLOWED', 'WRONG_PHASE']));
+  });
+
+  it('follows you to the next game and is forgotten when you leave', async () => {
+    const [host, guest] = await pair(look('slate'), look('amber'));
+    const id = guest.snap!.youId;
+    host.send('change_game', { gameType: 'barricade' });
+    await vi.waitFor(() => expect(host.snap!.gameType).toBe('barricade'));
+    expect(colors(host)).toEqual(['slate', 'amber']);
+    expect(host.snap!.barricade!.players.map((p) => p.color)).toEqual(['slate', 'amber']);
+    expect(host.snap!.looks![id]).toEqual({ shape: 'heart', hat: 'tophat' });
+    guest.send('leave_room');
+    await vi.waitFor(() => expect(host.snap!.players).toHaveLength(1));
+    expect(host.snap!.looks![id]).toBeUndefined();
+  });
+
+  it('only accepts things from the wardrobe', async () => {
+    const c = client();
+    c.send('create_room', { name: 'Maya', look: { color: 'url(evil)', shape: 'heart', hat: 'none' } });
+    await vi.waitFor(() => expect(c.errors).toEqual(['PAYLOAD_INVALID']));
+  });
+});

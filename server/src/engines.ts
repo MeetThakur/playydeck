@@ -3,7 +3,9 @@ import {
   BATTLESHIP_MAX_PLAYERS,
   DIBS_MAX_PLAYERS,
   ErrorCode,
+  FORGERY_MAX_PLAYERS,
   MAX_PLAYERS,
+  RANKPANIC_MAX_PLAYERS,
   STORYCHAIN_MAX_PLAYERS,
   type GameType,
   type RoomSnapshot,
@@ -12,6 +14,9 @@ import { barricadeBot, createBarricadeRoom, nextBarricadeDeadline, reduceBarrica
 import { battleshipBot, createBattleshipRoom, nextBattleshipDeadline, reduceBattleship, snapshotForBattleship, type BattleshipGameState } from './battleship/index.js';
 import { createDibsRoom, dibsBot, nextDibsDeadline, reduceDibs, snapshotForDibs, type DibsGameState } from './dibs/index.js';
 import { createRoom, nextDeadline, reduce, snapshotFor, type GameState } from './game/index.js';
+import { createForgeryRoom, reduceForgery, snapshotForForgery, type ForgeryState } from './forgery/engine.js';
+import { createRankPanicRoom, nextRankPanicDeadline, reduceRankPanic, snapshotForRankPanic, type RankPanicState } from './rankpanic/engine.js';
+import { nextTableDeadline } from './table.js';
 import { createStorychainRoom, nextStorychainDeadline, reduceStorychain, snapshotForStorychain, type StorychainGameState } from './storychain/index.js';
 
 /** What the socket layer needs to know about any game's state, whichever game it is. */
@@ -19,7 +24,7 @@ export interface BaseState {
   code: string;
   hostId: string;
   phase: string;
-  players: { id: string; name: string; token: string; connected: boolean }[];
+  players: { id: string; name: string; color: string; token: string; connected: boolean }[];
 }
 
 /** Game actions differ per game; the engines validate them, so the socket layer treats them as opaque. */
@@ -34,7 +39,7 @@ export interface EngineEvent {
   [key: string]: unknown;
 }
 export type EngineResult =
-  | { ok: true; state: BaseState; events: EngineEvent[]; duplicate: boolean }
+  | { ok: true; state: BaseState; events: EngineEvent[]; duplicate: boolean; /** Accepted, but nobody else needs a new snapshot. */ quiet?: boolean }
   | { ok: false; error: { code: string; message: string } };
 
 export interface EngineCtx {
@@ -153,6 +158,22 @@ export const ENGINES: Record<GameType, Engine> = {
     nextDeadline: nextDibsDeadline,
     winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
     bot: dibsBot,
+  }),
+  rankpanic: define<RankPanicState>({
+    maxPlayers: RANKPANIC_MAX_PLAYERS,
+    create: createRankPanicRoom,
+    reduce: (s, a, ctx) => reduceRankPanic(s, a, ctx),
+    snapshot: snapshotForRankPanic,
+    nextDeadline: nextRankPanicDeadline,
+    winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
+  }),
+  forgery: define<ForgeryState>({
+    maxPlayers: FORGERY_MAX_PLAYERS,
+    create: createForgeryRoom,
+    reduce: (s, a, ctx) => reduceForgery(s, a, ctx),
+    snapshot: snapshotForForgery,
+    nextDeadline: nextTableDeadline,
+    winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
   }),
 };
 

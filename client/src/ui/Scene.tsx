@@ -1,8 +1,10 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { GameType } from '@whoami/shared';
 import { colorHex } from '../lib/view';
+import { ForgeryScene } from '../screens/forgery/Scene';
+import { RankPanicScene } from '../screens/rankpanic/Scene';
 import { FoodArt, Hand, Plate } from './Food';
-import { Piece } from './Piece';
+import { Piece, Wardrobe } from './Piece';
 
 const at = (left: number, top: number, width: number, extra: CSSProperties = {}): CSSProperties => ({ position: 'absolute', left: `${left}%`, top: `${top}%`, width: `${width}%`, ...extra });
 const loop = (name: string, s: number, delay = 0): CSSProperties => ({ animation: `${name} ${s}s ease-in-out ${-delay}s infinite` });
@@ -92,10 +94,16 @@ function StoryScene() {
   );
 }
 
-const SCENES: Record<GameType, () => ReactNode> = { dibs: DibsScene, barricade: BarricadeScene, battleship: BattleshipScene, blindspot: BlindspotScene, storychain: StoryScene };
+const SCENES: Record<GameType, () => ReactNode> = { dibs: DibsScene, barricade: BarricadeScene, battleship: BattleshipScene, blindspot: BlindspotScene, storychain: StoryScene, forgery: ForgeryScene, rankpanic: RankPanicScene };
 
+const NOBODY = {};
 /** A small living picture of each game. */
 export function Scene({ game, still, className = '' }: { game: GameType; still?: boolean; className?: string }) {
   const Art = SCENES[game];
-  return <div data-table={game} aria-hidden="true" className={`relative aspect-square w-full ${still ? '[&_*]:!animate-none' : ''} ${className}`}><Art /></div>;
+  // The actors in these pictures aren't anybody in the room, so they don't borrow anybody's hat.
+  return (
+    <Wardrobe.Provider value={NOBODY}>
+    <div data-table={game} aria-hidden="true" className={`relative aspect-square w-full ${still ? '[&_*]:!animate-none' : ''} ${className}`}><Art /></div>
+    </Wardrobe.Provider>
+  );
 }

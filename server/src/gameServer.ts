@@ -11,6 +11,7 @@ import {
   type ClientEventName,
   type ClientEventPayload,
   type GameType,
+  type Look,
   type RoomSnapshot,
   type SessionPayload,
 } from '@whoami/shared';
@@ -126,6 +127,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     return {
       ...ENGINES[room.gameType].snapshot(room.state, viewerId, clock()),
       bots: [...room.bots],
+      looks: { ...room.looks },
       wins: { ...room.wins },
     };
   }
@@ -183,6 +185,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     const unchanged = action.type === 'sweep' && res.events.length === 0 && quiet(room.state) === quiet(res.state);
     const wasOver = engine.winners(room.state) !== null;
     room.state = res.state;
+    if (res.quiet) return true;
     if (unchanged) {
       schedule(room);
       return true;
@@ -191,6 +194,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       if (e.type !== 'player_removed') continue;
       const id = e.playerId as string;
       room.bots.delete(id);
+      delete room.looks[id];
       const selfInitiated = action.type === 'leave' && action.playerId === id;
       unbind(room, id, selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' });
     }
@@ -250,6 +254,14 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     socket.data.session = { roomCode: room.code, playerId };
   }
 
+  /** Dresses a player. Colours tell people apart, so a colour somebody else has is refused (returns false). */
+  function dress(room: Room, playerId: string, look: Look): boolean {
+    room.looks[playerId] = { shape: look.shape, hat: look.hat };
+    if (room.state.players.some((p) => p.id !== playerId && p.color === look.color)) return false;
+    room.state = { ...room.state, players: room.state.players.map((p) => (p.id === playerId ? { ...p, color: look.color } : p)) };
+    return true;
+  }
+
   function sessionPayload(room: Room, playerId: string): SessionPayload {
     const token = room.state.players.find((p) => p.id === playerId)!.token;
     return { playerId, reconnectToken: token, snapshot: view(room, playerId) };
@@ -280,8 +292,10 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     for (const p of joining) step({ type: 'join', actionId: randomUUID(), playerId: p.id, name: p.name, token: p.token });
     for (const p of people) if (!p.connected) step({ type: 'disconnect', playerId: p.id });
 
+    // Everyone keeps their own colour from game to game.
+    const colors = new Map(old.players.map((p) => [p.id, p.color]));
     room.gameType = gameType;
-    room.state = state;
+    room.state = { ...state, players: state.players.map((p) => ({ ...p, color: colors.get(p.id) ?? p.color })) };
     room.bots = new Set(bots.map((p) => p.id));
     emitToRoom(room, 'game_changed', { gameType });
     broadcastSnapshots(room);
@@ -343,6 +357,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
           code, hostId: playerId, hostName: p.name.replace(/\s+/g, ' '), hostToken: newReconnectToken(), now: clock(), graceMs: config.disconnectGraceMs,
         }),
         bots: new Set(),
+        looks: {},
         wins: {},
         creatorIp: ip,
         sockets: new Map(),
@@ -351,6 +366,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         botWake: null,
       };
       registry.add(room);
+      if (p.look) dress(room, playerId, p.look);
       bind(room, socket, playerId);
       socket.emit('room_created', sessionPayload(room, playerId));
     });
@@ -366,6 +382,10 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       }
       const ok = dispatch(room, { type: 'join', actionId: p.actionId, playerId, name: room.gameType === 'blindspot' ? p.name : name, token: newReconnectToken() }, socket, socket.id);
       if (!ok) return;
+      if (p.look) {
+        dress(room, playerId, p.look);
+        broadcastSnapshots(room, socket.id);
+      }
       bind(room, socket, playerId);
       socket.emit('room_joined', sessionPayload(room, playerId));
     });
@@ -386,10 +406,10 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     });
 
     /** Forwards an event to the room's engine as an action. `only` drops it when the room is playing something else. */
-    function play<K extends ClientEventName>(name: K, toAction: (p: ClientEventPayload<K>) => Omit<EngineAction, 'playerId'>, only?: GameType): void {
+    function play<K extends ClientEventName>(name: K, toAction: (p: ClientEventPayload<K>) => Omit<EngineAction, 'playerId'>, only?: GameType | readonly GameType[]): void {
       on(name, (p) => {
         const { room, playerId } = current();
-        if (only && room.gameType !== only) return;
+        if (only && ![only].flat().includes(room.gameType)) return;
         dispatch(room, { ...toAction(p), playerId, actionId: p.actionId } as EngineAction, socket);
       });
     }
@@ -438,10 +458,32 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     same('dibs_call', 'dibs');
     same('dibs_grab', 'dibs');
 
+    // Rank Panic
+    same('update_rankpanic_settings', 'rankpanic');
+    same('rankpanic_order', 'rankpanic');
+
+    // Forgery
+    same('update_forgery_settings', 'forgery');
+    same('forgery_stroke', 'forgery');
+    same('forgery_undo', 'forgery');
+    same('forgery_clear', 'forgery');
+    same('forgery_done', 'forgery');
+    same('forgery_peek', 'forgery');
+    same('forgery_vote', 'forgery');
+    play('next_round', () => ({ type: 'next_round' }), ['forgery', 'rankpanic']);
+
     // The room itself
     on('send_emote', (p) => {
       const { room, playerId } = current();
       if (emoteLimiter.take(socket.id)) emitToRoom(room, 'emote', { playerId, emote: p.emote });
+    });
+
+    on('set_look', (p) => {
+      const { room, playerId } = current();
+      if (room.state.phase !== 'LOBBY') reject(ErrorCode.WRONG_PHASE, 'You can change your look in the lobby.');
+      const got = dress(room, playerId, p.look);
+      broadcastSnapshots(room);
+      if (!got) reject(ErrorCode.NOT_ALLOWED, 'Somebody already has that colour.');
     });
 
     on('change_game', (p) => {

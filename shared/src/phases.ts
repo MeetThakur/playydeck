@@ -43,6 +43,8 @@ export const GameType = {
   BATTLESHIP: 'battleship',
   STORYCHAIN: 'storychain',
   DIBS: 'dibs',
+  FORGERY: 'forgery',
+  RANKPANIC: 'rankpanic',
 } as const;
 export type GameType = (typeof GameType)[keyof typeof GameType];
 
@@ -104,6 +106,12 @@ export const DibsResult = {
   NONE: 'NONE',
 } as const;
 export type DibsResult = (typeof DibsResult)[keyof typeof DibsResult];
+
+export const RankPanicPhase = { LOBBY: 'LOBBY', RANK: 'RANK', REVEAL: 'REVEAL', GAME_OVER: 'GAME_OVER' } as const;
+export type RankPanicPhase = (typeof RankPanicPhase)[keyof typeof RankPanicPhase];
+
+export const ForgeryPhase = { LOBBY: 'LOBBY', LOOK: 'LOOK', DRAW: 'DRAW', VOTE: 'VOTE', REVEAL: 'REVEAL', GAME_OVER: 'GAME_OVER' } as const;
+export type ForgeryPhase = (typeof ForgeryPhase)[keyof typeof ForgeryPhase];
 
 export const ErrorCode = {
   WRONG_PHASE: 'WRONG_PHASE',

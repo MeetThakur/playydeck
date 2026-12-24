@@ -1,18 +1,21 @@
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bot, Crown, Link as LinkIcon, Shuffle, X } from 'lucide-react';
-import { BOT_GAMES, DIBS_MAX_PLAYERS, BARRICADE_MAX_PLAYERS, BATTLESHIP_MAX_PLAYERS, MAX_PLAYERS, STORYCHAIN_MAX_PLAYERS, type GameType, type PlayerSnapshot, type RoomSnapshot } from '@whoami/shared';
+import { BOT_GAMES, DIBS_MAX_PLAYERS, BARRICADE_MAX_PLAYERS, BATTLESHIP_MAX_PLAYERS, MAX_PLAYERS, FORGERY_MAX_PLAYERS, FORGERY_MIN_PLAYERS, RANKPANIC_MAX_PLAYERS, RANKPANIC_MIN_PLAYERS, STORYCHAIN_MAX_PLAYERS, type GameType, type PlayerColor, type PlayerSnapshot, type RoomSnapshot } from '@whoami/shared';
 import { ConfirmButton, CopyButton, Sheet } from '../components/ui';
 import { play } from '../lib/sound';
 import { useGame } from '../lib/store';
 import { inviteLink } from '../lib/view';
+import { CharacterButton } from './Character';
 import { BOUNCE } from './controls';
-import { Piece } from './Piece';
+import { Piece, nativeShape } from './Piece';
 import { Scene } from './Scene';
 import { GAME_NAMES, TopBar } from './Stage';
 
 export const GAMES: { id: GameType; min: number; max: number; pitch: string }[] = [
   { id: 'dibs', min: 2, max: DIBS_MAX_PLAYERS, pitch: 'Call it out loud. Then decide if you meant it.' },
+  { id: 'forgery', min: FORGERY_MIN_PLAYERS, max: FORGERY_MAX_PLAYERS, pitch: 'Draw it from memory. One of you never saw it.' },
+  { id: 'rankpanic', min: RANKPANIC_MIN_PLAYERS, max: RANKPANIC_MAX_PLAYERS, pitch: 'How well do you know your friends’ terrible taste?' },
   { id: 'barricade', min: 2, max: BARRICADE_MAX_PLAYERS, pitch: 'Race to the crown and wall off everyone else.' },
   { id: 'battleship', min: 2, max: BATTLESHIP_MAX_PLAYERS, pitch: 'Hide your fleet. Sink everybody’s.' },
   { id: 'blindspot', min: 2, max: MAX_PLAYERS, pitch: 'Everyone can see who you are, except you.' },
@@ -70,12 +73,21 @@ function LobbySeat({ s, p, isHost }: { s: RoomSnapshot; p: PlayerSnapshot; isHos
   const emote = state.emotes[p.id]?.emote;
   const mood = !p.connected ? 'asleep' : emote && !['mean_it', 'try_me', 'all_yours', 'liar'].includes(emote) ? (emote as 'laugh') : 'happy';
   const you = p.id === s.youId;
+  const champion = wins > 0 && wins === Math.max(...Object.values(s.wins ?? {}));
   return (
     <motion.li
       layout initial={{ opacity: 0, y: -90, rotate: -14 }} animate={{ opacity: 1, y: 0, rotate: 0 }} exit={{ opacity: 0, scale: 0.4 }} transition={BOUNCE}
       className="group relative flex w-24 flex-col items-center gap-1.5 sm:w-28"
     >
-      <Piece color={p.color} size={76} mood={mood} bot={bot} crown={wins > 0 && wins === Math.max(...Object.values(s.wins ?? {}))} />
+      {you ? (
+        <CharacterButton
+          look={{ color: p.color as PlayerColor, shape: s.looks?.[p.id]?.shape ?? nativeShape(p.color), hat: s.looks?.[p.id]?.hat ?? 'none' }}
+          onChange={(look) => client.setLook(look)} size={76} crown={champion}
+          taken={new Set(s.players.filter((x) => x.id !== p.id).map((x) => x.color))}
+        />
+      ) : (
+        <Piece color={p.color} size={76} mood={mood} bot={bot} crown={champion} />
+      )}
       <span className="max-w-full truncate font-bold">{p.name}</span>
       <span className="flex items-center gap-1 text-xs font-semibold text-on-table-soft">
         {p.isHost && <Crown size={13} strokeWidth={3} aria-hidden="true" />}

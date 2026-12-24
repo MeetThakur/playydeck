@@ -9,8 +9,12 @@ import {
   type BattleshipSpecialKind,
   type DibsSettingsPatch,
   type EmoteId,
+  type ForgerySettingsPatch,
+  type ForgeryStroke,
   type GameType,
   type ListSelection,
+  type Look,
+  type RankPanicSettingsPatch,
   type RoomSnapshot,
   type ServerEventName,
   type SessionPayload,
@@ -203,15 +207,15 @@ export class GameClient {
     this.socket.emit(event, { actionId: newId(), ...payload });
   }
 
-  createRoom(name: string, gameType: GameType = 'blindspot'): void {
+  createRoom(name: string, gameType: GameType = 'blindspot', look?: Look): void {
     safe(() => localStorage.setItem(NAME_KEY, name), undefined);
     this.set({ pending: true, formError: null });
-    this.send('create_room', { name, gameType });
+    this.send('create_room', { name, gameType, ...(look ? { look } : {}) });
   }
-  joinRoom(roomCode: string, name: string): void {
+  joinRoom(roomCode: string, name: string, look?: Look): void {
     safe(() => localStorage.setItem(NAME_KEY, name), undefined);
     this.set({ pending: true, formError: null });
-    this.send('join_room', { roomCode, name });
+    this.send('join_room', { roomCode, name, ...(look ? { look } : {}) });
   }
   clearFormError(): void {
     if (this.state.formError) this.set({ formError: null });
@@ -262,6 +266,33 @@ export class GameClient {
   }
   dibsCall = (dishId: string): void => this.send('dibs_call', { dishId });
   dibsGrab = (dishId: string): void => this.send('dibs_grab', { dishId });
+  setLook(look: Look): void {
+    this.send('set_look', { look });
+  }
+  nextRound = (): void => this.send('next_round');
+  updateRankPanicSettings(settings: RankPanicSettingsPatch): void {
+    this.send('update_rankpanic_settings', { settings });
+  }
+  rankPanicOrder(order: number[], locked: boolean): void {
+    this.send('rankpanic_order', { order, locked });
+  }
+  updateForgerySettings(settings: ForgerySettingsPatch): void {
+    this.send('update_forgery_settings', { settings });
+  }
+  forgeryStroke(stroke: ForgeryStroke): void {
+    this.send('forgery_stroke', { stroke });
+  }
+  forgeryUndo = (): void => this.send('forgery_undo');
+  forgeryClear = (): void => this.send('forgery_clear');
+  forgeryDone(done: boolean): void {
+    this.send('forgery_done', { done });
+  }
+  forgeryPeek(targetId: string): void {
+    this.send('forgery_peek', { targetId });
+  }
+  forgeryVote(suspectId: string): void {
+    this.send('forgery_vote', { suspectId });
+  }
   emote = (emote: EmoteId): void => this.send('send_emote', { emote });
   changeGame = (gameType: GameType): void => this.send('change_game', { gameType });
   addBot = (): void => this.send('add_bot');

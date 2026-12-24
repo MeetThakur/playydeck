@@ -1,0 +1,32 @@
+@media (max-width: 639px) and (max-height: 700px) {
+  .forgery-compact-workbench {
+    display: grid;
+    grid-template: "peek peek" auto
+                   "paper tools" minmax(0, 1fr)
+                   "ink ink" auto / minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: center;
+  }
+
+  .forgery-compact-workbench .forgery-peers {
+    grid-area: peek;
+  }
+
+  .forgery-compact-workbench .forgery-paper-slot {
+    grid-area: paper;
+    height: 100%;
+  }
+
+  .forgery-compact-workbench .forgery-controls {
+    display: contents;
+  }
+
+  .forgery-compact-workbench .forgery-tools {
+    grid-area: tools;
+    flex-direction: column;
+  }
+
+  .forgery-compact-workbench .forgery-ink {
+    grid-area: ink;
+  }
+}

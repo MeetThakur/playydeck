@@ -15,8 +15,14 @@ export const MAX_LIST_NAME_LENGTH = 40;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 5;
 
-/** One per seat, in join order. Each colour also has its own piece shape on the client. */
+/** One per person in a room. */
 export const PLAYER_COLORS = ['coral', 'sky', 'lime', 'violet', 'amber', 'pink', 'teal', 'slate'] as const;
+export type PlayerColor = (typeof PLAYER_COLORS)[number];
+/** In the same order as PLAYER_COLORS: the shape each colour comes in unless somebody picks another. */
+export const PIECE_SHAPES = ['circle', 'square', 'flower', 'triangle', 'pentagon', 'heart', 'drop', 'ghost'] as const;
+export type PieceShape = (typeof PIECE_SHAPES)[number];
+export const HATS = ['none', 'party', 'beanie', 'tophat', 'cowboy', 'propeller', 'chef', 'headphones', 'horns', 'halo', 'flower', 'bow'] as const;
+export type Hat = (typeof HATS)[number];
 
 export const ANSWER_TIMEOUT_OPTIONS = [null, 15, 30, 45, 60] as const;
 export const TURN_TIMEOUT_OPTIONS = [null, 30, 60, 90, 120] as const;
@@ -113,6 +119,50 @@ export const DIBS_FOODS = [
   'pizza', 'donut', 'cake', 'sushi', 'taco', 'burger', 'dumplings', 'fries', 'pie', 'icecream', 'ramen', 'pancakes',
 ] as const;
 export type DibsFood = (typeof DIBS_FOODS)[number];
+
+// ---------- Rank Panic constants ----------
+export const RANKPANIC_MIN_PLAYERS = 3;
+export const RANKPANIC_MAX_PLAYERS = 8;
+export const RANKPANIC_OPTIONS = 5;
+/** Pairs put in the right order, out of 10. A coin flip gets 5, so only what's beyond that scores. */
+export const RANKPANIC_PAIRS = 10;
+export const RANKPANIC_LUCK = 5;
+export const RANKPANIC_PERFECT_BONUS = 3;
+export const RANKPANIC_TIMEOUT_OPTIONS = [null, 30, 45, 60] as const;
+export const RANKPANIC_MAX_CUSTOM = 20;
+export const RANKPANIC_MAX_TITLE = 80;
+export const RANKPANIC_MAX_OPTION = 60;
+/** The reveal goes fifth to first at this pace, then stays up so people can argue. The host can move on early. */
+export const RANKPANIC_REVEAL_STEP_MS = 1300;
+export const RANKPANIC_REVEAL_MS = 28_000;
+
+// ---------- Forgery constants ----------
+export const FORGERY_MIN_PLAYERS = 3;
+export const FORGERY_MAX_PLAYERS = 8;
+export const FORGERY_ROUNDS_OPTIONS = [3, 5, 8] as const;
+export const FORGERY_LOOK_OPTIONS = [4, 6, 10] as const;
+export const FORGERY_DRAW_OPTIONS = [30, 45, 75] as const;
+export const FORGERY_VOTE_SEC = 60;
+export const FORGERY_REVEAL_MS = 20_000;
+export const FORGERY_PEEKS = 3;
+export const FORGERY_PEEK_MS = 3_500;
+/** Drawings live on a 1000 x 1000 grid. */
+export const FORGERY_CANVAS = 1000;
+export const FORGERY_INKS = ['#1d1320', '#f0563d', '#ffb01f', '#38b264', '#2fa8f5', '#8b5cf6', '#ff6fb5', '#8a5a33'] as const;
+export const FORGERY_NIBS = [10, 24, 54] as const;
+export const FORGERY_MAX_STROKES = 250;
+/** Points across one whole drawing, after the client has thinned them out. */
+export const FORGERY_MAX_POINTS = 3000;
+export const FORGERY_MAX_STROKE_POINTS = 400;
+/** What the odd pictures are made of. One from each. */
+export const FORGERY_PARTS = {
+  creature: ['cat', 'frog', 'octopus', 'penguin', 'snail', 'dinosaur', 'robot', 'ghost'],
+  hat: ['top hat', 'crown', 'cowboy hat', 'chef hat', 'party hat', 'traffic cone', 'flowerpot', 'propeller cap'],
+  ride: ['skateboard', 'bathtub', 'shopping trolley', 'unicycle', 'cloud', 'giant banana', 'rocket', 'armchair'],
+  prop: ['cactus', 'umbrella', 'ladder', 'postbox', 'balloon', 'street lamp', 'ice cream', 'snowman'],
+  sky: ['sun', 'moon', 'flying saucer', 'rainbow', 'rain cloud'],
+} as const;
+export const FORGERY_POINTS = { escaped: 3, caughtByVoter: 2, spottedAnyway: 1 } as const;
 
 // ---------- Live reactions ----------
 /** Faces a player's piece can pull at any time, in any game. */

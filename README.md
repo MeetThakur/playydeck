@@ -1,10 +1,12 @@
 # Playdeck
 
-*Five quick multiplayer games for friends, in the browser.* Make a room, send the link, play. Works on laptops and phones, light and dark.
+*Seven quick multiplayer games for friends, in the browser.* Make a room, send the link, play. Works on laptops and phones, light and dark.
 
 | Game | Players | In one line |
 |---|---|---|
 | **Dibs** | 2–6 | Call dibs out loud, then secretly decide whether you meant it. |
+| **Forgery** | 3–8 | Draw it from memory. One of you never saw it. |
+| **Rank Panic** | 3–8 | How well do you know your friends' terrible taste? |
 | **Barricade** | 2–4 | Race to the crown and wall off everyone else. |
 | **Battleship** | 2–4 | Hide your fleet, sink everybody's. |
 | **Blindspot** | 2–5 | Everyone can see who you are, except you. |
@@ -12,6 +14,7 @@
 
 - **No accounts, no database.** Rooms live in memory and are joined with a code or link (`/?room=ABCDE`). Optional login, friends and cloud lists switch on when Supabase is configured.
 - **One room, all night.** The host can switch games without anyone leaving, and the room keeps a tally of wins.
+- **Your own character.** Pick a colour, shape and hat; it is remembered in your browser and follows you into every game.
 - **Bots** can fill seats in Dibs, Barricade and Battleship, so you can try those alone.
 - **The server is the referee.** It checks every move, owns every timer, and only sends each player what they are allowed to see.
 
@@ -35,6 +38,13 @@ Each round, dishes worth 1 to 9 points land on the table. First everyone **calls
 Everyone's record of kept promises is public. From round 3 one dish is covered and one player peeks at it. The last course counts double.
 `server/test/dibs.test.ts` plays bots against always-honest and always-lying players to keep both from running away with a 4-player game. With 6 players, lying pays better.
 
+### Forgery
+Everyone sees an odd picture for a few seconds, then draws it from memory. One player, the **forger**, never saw it. While drawing they get three peeks over other people's shoulders, and whoever is peeked at feels it, though not by whom. Then all the drawings go up and everyone votes for the fake.
+Caught (strictly the most votes): 2 points for everyone who voted right. Escaped: 3 for the forger, and 1 for anyone who saw through them anyway. The server never tells other players who the forger is before the reveal.
+
+### Rank Panic
+One player secretly ranks five absurd options while everyone else predicts their ranking. Each of the ten pairs in the right order counts, but guessing blind gets five, so only pairs beyond that score; a perfect list earns 3 extra. The person being ranked earns what the table averages, so it pays to be honest. Hosts can add their own prompts.
+
 ### Barricade
 First to the crown at the centre of an 11×11 board wins. Each turn, take a step (jumping neighbours) or lay a two-tile wall; aiming a wall shows how many extra steps it costs each rival. Nobody can ever be sealed off completely. Power tiles: **bricks** (+2 walls), **boots** (move again), **hammer** (walk through a wall and break it).
 
@@ -54,6 +64,7 @@ shared/   The protocol: Zod schemas, event payloads, snapshot types, constants
 server/   Node + TypeScript + Socket.IO (Express only serves /health)
   src/engines.ts        one small interface every game implements
   src/gameServer.ts     sockets, sessions, rate limits, timers, bots, switching games
+  src/table.ts          seats, host, clock and reconnects, shared by the newer games
   src/<game>/           pure rules (state + action -> state + events), per-player snapshot, bot
 client/   React 19 + Vite 7 + Tailwind CSS 4 + motion
   src/ui/               the shared table: Stage, Lobby, Finale, Piece (players), controls

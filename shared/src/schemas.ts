@@ -10,6 +10,21 @@ import {
   DIBS_FOODS,
   DIBS_LINES,
   EMOTES,
+  FORGERY_CANVAS,
+  FORGERY_DRAW_OPTIONS,
+  FORGERY_INKS,
+  FORGERY_LOOK_OPTIONS,
+  FORGERY_MAX_STROKE_POINTS,
+  FORGERY_NIBS,
+  FORGERY_PARTS,
+  HATS,
+  PIECE_SHAPES,
+  PLAYER_COLORS,
+  RANKPANIC_MAX_CUSTOM,
+  RANKPANIC_MAX_OPTION,
+  RANKPANIC_MAX_TITLE,
+  RANKPANIC_OPTIONS,
+  RANKPANIC_TIMEOUT_OPTIONS,
   MAX_GUESS_LENGTH,
   MAX_ITEM_LENGTH,
   MAX_LIST_NAME_LENGTH,
@@ -29,7 +44,9 @@ import {
   BattleshipPhase,
   DibsPhase,
   DibsResult,
+  ForgeryPhase,
   GameType,
+  RankPanicPhase,
   Phase,
   RoundEndReason,
   SkipReason,
@@ -53,12 +70,16 @@ export const BattleshipPhaseSchema = z.enum(values(BattleshipPhase));
 export const StorychainPhaseSchema = z.enum(values(StorychainPhase));
 export const DibsPhaseSchema = z.enum(values(DibsPhase));
 export const DibsResultSchema = z.enum(values(DibsResult));
+export const RankPanicPhaseSchema = z.enum(values(RankPanicPhase));
+export const ForgeryPhaseSchema = z.enum(values(ForgeryPhase));
 export const AnyPhaseSchema = z.union([
   PhaseSchema,
   BarricadePhaseSchema,
   BattleshipPhaseSchema,
   StorychainPhaseSchema,
   DibsPhaseSchema,
+  RankPanicPhaseSchema,
+  ForgeryPhaseSchema,
 ]);
 
 const literalUnion = <T extends readonly (number | null)[]>(opts: T) =>
@@ -416,6 +437,153 @@ export const DibsSnapshotSchema = z.object({
 });
 export type DibsSnapshot = z.infer<typeof DibsSnapshotSchema>;
 
+/** A clock with its full length, so clients can draw how much is left. */
+const clock = z.object({ deadline: z.number().nullable(), paused: z.boolean(), totalMs: z.number() }).nullable();
+
+// ---------- Rank Panic ----------
+
+const shortText = (max: number) => z.string().trim().min(1).max(max);
+export const RankPromptSchema = z.object({
+  title: shortText(RANKPANIC_MAX_TITLE),
+  /** What first and last place mean. */
+  top: shortText(40),
+  bottom: shortText(40),
+  options: z.array(shortText(RANKPANIC_MAX_OPTION)).length(RANKPANIC_OPTIONS),
+});
+export type RankPrompt = z.infer<typeof RankPromptSchema>;
+
+export const RankPanicSettingsSchema = z.object({
+  /** How many times everybody gets ranked. */
+  laps: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  timeoutSec: literalUnion(RANKPANIC_TIMEOUT_OPTIONS),
+  /** The host's own prompts, played first. Only the host receives them; everyone else sees how many. */
+  custom: z.array(RankPromptSchema).max(RANKPANIC_MAX_CUSTOM),
+});
+export type RankPanicSettings = z.infer<typeof RankPanicSettingsSchema>;
+export const RankPanicSettingsPatchSchema = RankPanicSettingsSchema.partial().strict();
+export type RankPanicSettingsPatch = z.infer<typeof RankPanicSettingsPatchSchema>;
+export const DEFAULT_RANKPANIC_SETTINGS: RankPanicSettings = { laps: 1, timeoutSec: 60, custom: [] };
+
+/** Indexes into prompt.options, first place first. */
+export const RankOrderSchema = z
+  .array(z.number().int().min(0).max(RANKPANIC_OPTIONS - 1))
+  .length(RANKPANIC_OPTIONS)
+  .refine((o) => new Set(o).size === RANKPANIC_OPTIONS, 'Every option needs its own place');
+
+export const RankPanicSnapshotSchema = z.object({
+  phase: RankPanicPhaseSchema,
+  settings: RankPanicSettingsSchema,
+  customCount: z.number().int(),
+  round: z.number().int(),
+  totalRounds: z.number().int(),
+  /** Whose taste everyone is trying to read. */
+  subjectId: z.string().nullable(),
+  prompt: RankPromptSchema.nullable(),
+  /** The order the cards were dealt in. */
+  dealt: z.array(z.number().int()),
+  players: z.array(z.object({ id: z.string(), score: z.number().int(), locked: z.boolean() })),
+  /** Your latest arrangement, so a refresh loses nothing. */
+  yourOrder: z.array(z.number().int()).nullable(),
+  /** REVEAL only. */
+  reveal: z
+    .object({
+      order: z.array(z.number().int()),
+      guesses: z.array(z.object({ playerId: z.string(), order: z.array(z.number().int()), pairs: z.number().int(), points: z.number().int() })),
+      subjectPoints: z.number().int(),
+    })
+    .nullable(),
+  winnerIds: z.array(z.string()),
+  /** GAME_OVER: how well each person read each other person, in pairs out of `of`. */
+  knows: z.array(z.object({ guesserId: z.string(), subjectId: z.string(), pairs: z.number().int(), of: z.number().int() })),
+  awards: z.array(z.object({ playerId: z.string(), title: z.string(), detail: z.string() })),
+  timer: clock,
+});
+export type RankPanicSnapshot = z.infer<typeof RankPanicSnapshotSchema>;
+
+// ---------- Forgery ----------
+
+export const ForgeryPictureSchema = z.object({
+  creature: z.enum(FORGERY_PARTS.creature),
+  hat: z.enum(FORGERY_PARTS.hat),
+  ride: z.enum(FORGERY_PARTS.ride),
+  prop: z.enum(FORGERY_PARTS.prop),
+  sky: z.enum(FORGERY_PARTS.sky),
+  /** Index into FORGERY_INKS (never 0, the outline colour). */
+  creatureInk: z.number().int().min(1).max(FORGERY_INKS.length - 1),
+  rideInk: z.number().int().min(1).max(FORGERY_INKS.length - 1),
+  /** Prop on the left instead of the right. */
+  mirrored: z.boolean(),
+});
+export type ForgeryPicture = z.infer<typeof ForgeryPictureSchema>;
+
+export const ForgeryStrokeSchema = z.object({
+  ink: z.number().int().min(0).max(FORGERY_INKS.length - 1),
+  nib: z.number().int().min(0).max(FORGERY_NIBS.length - 1),
+  /** x0, y0, x1, y1, ... on the FORGERY_CANVAS grid. */
+  points: z
+    .array(z.number().int().min(0).max(FORGERY_CANVAS))
+    .min(2)
+    .max(FORGERY_MAX_STROKE_POINTS * 2)
+    .refine((p) => p.length % 2 === 0, 'Points come in pairs'),
+});
+export type ForgeryStroke = z.infer<typeof ForgeryStrokeSchema>;
+
+export const ForgerySettingsSchema = z.object({
+  rounds: z.union([z.literal(3), z.literal(5), z.literal(8)]),
+  lookSec: z.union([z.literal(4), z.literal(6), z.literal(10)]),
+  drawSec: z.union([z.literal(30), z.literal(45), z.literal(75)]),
+});
+export type ForgerySettings = z.infer<typeof ForgerySettingsSchema>;
+export const ForgerySettingsPatchSchema = ForgerySettingsSchema.partial().strict();
+export type ForgerySettingsPatch = z.infer<typeof ForgerySettingsPatchSchema>;
+export const DEFAULT_FORGERY_SETTINGS: ForgerySettings = { rounds: 5, lookSec: 6, drawSec: 45 };
+
+export const ForgerySnapshotSchema = z.object({
+  phase: ForgeryPhaseSchema,
+  settings: ForgerySettingsSchema,
+  round: z.number().int(),
+  totalRounds: z.number().int(),
+  youAreForger: z.boolean(),
+  /** LOOK: only for those who may look. REVEAL: for everyone. Otherwise null: you have to remember. */
+  picture: ForgeryPictureSchema.nullable(),
+  players: z.array(
+    z.object({
+      id: z.string(),
+      score: z.number().int(),
+      /** Finished drawing, or has voted, depending on the phase. */
+      done: z.boolean(),
+      /** VOTE and REVEAL. */
+      drawing: z.array(ForgeryStrokeSchema).nullable(),
+    }),
+  ),
+  /** Your own strokes, so a refresh loses nothing. */
+  yourDrawing: z.array(ForgeryStrokeSchema),
+  /** DRAW: how often somebody has looked over your shoulder this round. Never says who. */
+  timesPeekedAt: z.number().int(),
+  /** The forger's tools. Null for everybody else. */
+  peeking: z
+    .object({
+      left: z.number().int(),
+      /** The last look they took, as it was at that moment. */
+      last: z.object({ id: z.number().int(), targetId: z.string(), drawing: z.array(ForgeryStrokeSchema), until: z.number() }).nullable(),
+    })
+    .nullable(),
+  yourVote: z.string().nullable(),
+  reveal: z
+    .object({
+      forgerId: z.string(),
+      caught: z.boolean(),
+      votes: z.array(z.object({ voterId: z.string(), suspectId: z.string() })),
+      points: z.array(z.object({ playerId: z.string(), delta: z.number().int() })),
+      peekedAt: z.array(z.string()),
+    })
+    .nullable(),
+  winnerIds: z.array(z.string()),
+  awards: z.array(z.object({ playerId: z.string(), title: z.string(), detail: z.string() })),
+  timer: clock,
+});
+export type ForgerySnapshot = z.infer<typeof ForgerySnapshotSchema>;
+
 // ---------- Lists ----------
 
 export const ListSelectionSchema = z.discriminatedUnion('kind', [
@@ -440,12 +608,18 @@ export type ListSelection = z.infer<typeof ListSelectionSchema>;
 const displayName = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const roomCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,8}$/);
 
+/** How somebody's piece looks. The colour is a wish: another player may already have it. */
+export const LookSchema = z.object({ color: z.enum(PLAYER_COLORS), shape: z.enum(PIECE_SHAPES), hat: z.enum(HATS) });
+export type Look = z.infer<typeof LookSchema>;
+
 export const CreateRoomSchema = z.object({
   actionId,
+  look: LookSchema.optional(),
   name: displayName,
   gameType: GameTypeSchema.optional(),
 });
-export const JoinRoomSchema = z.object({ actionId, roomCode, name: displayName });
+export const JoinRoomSchema = z.object({ actionId, roomCode, name: displayName, look: LookSchema.optional() });
+export const SetLookSchema = z.object({ actionId, look: LookSchema });
 export const ResumeSessionSchema = z.object({
   actionId,
   roomCode,
@@ -517,6 +691,18 @@ export const StorychainDoneHuntingSchema = z.object({ actionId });
 export const UpdateDibsSettingsSchema = z.object({ actionId, settings: DibsSettingsPatchSchema });
 export const DibsCallSchema = z.object({ actionId, dishId: z.string().min(1).max(32) });
 export const DibsGrabSchema = z.object({ actionId, dishId: z.string().min(1).max(32) });
+/** Host only: skip the rest of a results screen. */
+export const NextRoundSchema = z.object({ actionId });
+export const UpdateRankPanicSettingsSchema = z.object({ actionId, settings: RankPanicSettingsPatchSchema });
+/** Sent on every drop (`locked: false`) and once when done. */
+export const RankPanicOrderSchema = z.object({ actionId, order: RankOrderSchema, locked: z.boolean() });
+export const UpdateForgerySettingsSchema = z.object({ actionId, settings: ForgerySettingsPatchSchema });
+export const ForgeryStrokeEventSchema = z.object({ actionId, stroke: ForgeryStrokeSchema });
+export const ForgeryUndoSchema = z.object({ actionId });
+export const ForgeryClearSchema = z.object({ actionId });
+export const ForgeryDoneSchema = z.object({ actionId, done: z.boolean() });
+export const ForgeryPeekSchema = z.object({ actionId, targetId: z.string().min(1).max(64) });
+export const ForgeryVoteSchema = z.object({ actionId, suspectId: z.string().min(1).max(64) });
 export const EmoteIdSchema = z.enum([...EMOTES, ...(Object.keys(DIBS_LINES) as (keyof typeof DIBS_LINES)[])]);
 export type EmoteId = z.infer<typeof EmoteIdSchema>;
 export const SendEmoteSchema = z.object({ actionId, emote: EmoteIdSchema });
@@ -566,7 +752,18 @@ export const clientEventSchemas = {
   update_dibs_settings: UpdateDibsSettingsSchema,
   dibs_call: DibsCallSchema,
   dibs_grab: DibsGrabSchema,
+  next_round: NextRoundSchema,
+  update_rankpanic_settings: UpdateRankPanicSettingsSchema,
+  rankpanic_order: RankPanicOrderSchema,
+  update_forgery_settings: UpdateForgerySettingsSchema,
+  forgery_stroke: ForgeryStrokeEventSchema,
+  forgery_undo: ForgeryUndoSchema,
+  forgery_clear: ForgeryClearSchema,
+  forgery_done: ForgeryDoneSchema,
+  forgery_peek: ForgeryPeekSchema,
+  forgery_vote: ForgeryVoteSchema,
   send_emote: SendEmoteSchema,
+  set_look: SetLookSchema,
   change_game: ChangeGameSchema,
   add_bot: AddBotSchema,
   start_game: StartGameSchema,
@@ -699,6 +896,10 @@ export const RoomSnapshotSchema = z.object({
   battleship: BattleshipSnapshotSchema.nullable().optional(),
   storychain: StorychainSnapshotSchema.nullable().optional(),
   dibs: DibsSnapshotSchema.nullable().optional(),
+  rankpanic: RankPanicSnapshotSchema.nullable().optional(),
+  forgery: ForgerySnapshotSchema.nullable().optional(),
+  /** Shapes and hats by player id. Colours are on the players themselves. */
+  looks: z.record(z.string(), LookSchema.omit({ color: true })).optional(),
   /** Seats played by the server. */
   bots: z.array(z.string()).optional(),
   /** Games won in this room tonight, across every game. */
@@ -741,6 +942,9 @@ export const serverEventNames = [
   'dibs_locked',
   'dibs_revealed',
   'dibs_game_over',
+  'player_locked',
+  'round_revealed',
+  'game_finished',
   'emote',
   'game_changed',
 ] as const;

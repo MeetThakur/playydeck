@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import type { GameType } from '@whoami/shared';
+import type { GameType, Look } from '@whoami/shared';
 import type { BaseState } from './engines.js';
 import { generateRoomCode } from './game/roomCode.js';
 
@@ -11,6 +11,8 @@ export interface Room {
   state: BaseState & Record<string, any>;
   /** Seats played by the server. */
   bots: Set<string>;
+  /** playerId -> the shape and hat they chose. */
+  looks: Record<string, Omit<Look, 'color'>>;
   /** playerId -> games won in this room, across every game. */
   wins: Record<string, number>;
   creatorIp: string;

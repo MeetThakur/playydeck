@@ -11,7 +11,7 @@ import { BOUNCE, Popover, SPRING, useCountdown } from './controls';
 import { Piece, type Mood } from './Piece';
 
 export const GAME_NAMES: Record<GameType, string> = {
-  dibs: 'Dibs', barricade: 'Barricade', battleship: 'Battleship', blindspot: 'Blindspot', storychain: 'Storychain',
+  dibs: 'Dibs', barricade: 'Barricade', battleship: 'Battleship', blindspot: 'Blindspot', storychain: 'Storychain', forgery: 'Forgery', rankpanic: 'Rank Panic',
 };
 
 export interface Clock { deadline: number | null; totalMs: number; paused?: boolean }
@@ -21,7 +21,7 @@ const icon = 'grid size-11 place-items-center rounded-full text-on-table transit
 export function Wordmark() {
   return (
     <span className="flex items-center gap-2">
-      <Piece color="coral" size={32} mood="happy" />
+      <Piece color="coral" shape="circle" hat="none" size={32} mood="happy" />
       <span className="font-display text-[26px] leading-none">playdeck</span>
     </span>
   );
@@ -208,7 +208,7 @@ export function Seat({ s, p, info, size, look }: { s: RoomSnapshot; p: PlayerSna
 
 const ROOMY = '(min-width: 768px) and (min-height: 700px)';
 const WIDE = '(min-width: 1024px)';
-function useMedia(q: string): boolean {
+export function useMedia(q: string): boolean {
   const [ok, set] = useState(() => !!window.matchMedia?.(q).matches);
   useEffect(() => {
     const m = window.matchMedia?.(q);
@@ -290,7 +290,7 @@ export function Stage({ s, info, tray, menu, rivals = true, board, children }: {
       {rivals && !column && <Rivals s={s} info={info} />}
       <div className="flex min-h-0 flex-1">
         {rivals && column && <Rivals s={s} info={info} column />}
-      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label={GAME_NAMES[s.gameType]}>
+      <main className="relative flex min-h-0 min-w-0 flex-1 select-none flex-col" aria-label={GAME_NAMES[s.gameType]}>
         {children}
         {s.phase === 'PAUSED' && <Paused s={s} />}
       </main>
