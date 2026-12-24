@@ -1,107 +1,202 @@
 @import "tailwindcss";
+@import "@fontsource/bagel-fat-one/latin-400.css";
+@import "@fontsource-variable/onest/index.css";
 
+/*
+ * Every game is a table. `data-table` on the app root lays the cloth; everything else takes its
+ * colour from these variables, so one attribute re-dresses the whole room.
+ */
 :root {
   color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
 
-  &:has(> head > meta[name="color-scheme"][content="dark"]) {
-    color-scheme: dark;
-  }
-  &:has(> head > meta[name="color-scheme"][content="light"]) {
-    color-scheme: light;
-  }
+  --accent: #ffe14d;
+  --on-accent: #2a1f00;
+  --yes: #38b264;
+  --no: #f0563d;
+  --maybe: #ffb01f;
+}
+:root, [data-table="dibs"] {
+  --table: light-dark(#ff9dbb, #74173f);
+  --table-deep: light-dark(#f57fa4, #5a0f30);
+  --table-lite: light-dark(#ffb9cf, #8e2450);
+  --on-table: light-dark(#3a0a20, #ffeff4);
+  --on-table-soft: light-dark(#6b2443, #f3b5cb);
+}
+[data-table="barricade"] {
+  --table: light-dark(#9bd17b, #17452f);
+  --table-deep: light-dark(#7fbf5e, #0f3524);
+  --table-lite: light-dark(#b5e097, #215a3f);
+  --on-table: light-dark(#10301f, #edf9e8);
+  --on-table-soft: light-dark(#2a5237, #a9d3b0);
+}
+[data-table="battleship"] {
+  --table: light-dark(#6cc7ee, #0d4467);
+  --table-deep: light-dark(#45b1e0, #08334f);
+  --table-lite: light-dark(#93d8f5, #155a85);
+  --on-table: light-dark(#07283d, #eaf7ff);
+  --on-table-soft: light-dark(#164660, #a5cfe6);
+}
+[data-table="blindspot"] {
+  --table: light-dark(#b6a0ff, #3a2478);
+  --table-deep: light-dark(#9c82f5, #2b1960);
+  --table-lite: light-dark(#cdbdff, #4c3193);
+  --on-table: light-dark(#1e1147, #f3efff);
+  --on-table-soft: light-dark(#3d2a7d, #c4b3f2);
+}
+[data-table="storychain"] {
+  --table: light-dark(#ffc04d, #6b3606);
+  --table-deep: light-dark(#f5a81f, #522803);
+  --table-lite: light-dark(#ffd27f, #854808);
+  --on-table: light-dark(#3a1e02, #fff3df);
+  --on-table-soft: light-dark(#643a0a, #f0c48f);
+  --accent: light-dark(#3a1e02, #ffd95a);
+  --on-accent: light-dark(#ffeecb, #2a1f00);
+}
+/* Derived per table, so they must be computed wherever a table is set. */
+:root, [data-table] {
+  --tray: light-dark(color-mix(in oklab, #fff 93%, var(--table)), color-mix(in oklab, #120d14 78%, var(--table)));
+  --tray-2: light-dark(color-mix(in oklab, #fff 76%, var(--table)), color-mix(in oklab, #120d14 58%, var(--table)));
+  --tray-line: color-mix(in oklab, var(--on-table) 16%, transparent);
 }
 
-@theme {
-  /* Canvas & Surfaces */
-  --color-paper: light-dark(#fafaf9, #090d16);
-  --color-surface: light-dark(#ffffff, #131926);
-  --color-surface-hover: light-dark(#f4f4f5, #1b2334);
-  --color-surface-subtle: light-dark(#f0f2f5, #0f1420);
+@theme inline {
+  --color-table: var(--table);
+  --color-table-deep: var(--table-deep);
+  --color-table-lite: var(--table-lite);
+  --color-on-table: var(--on-table);
+  --color-on-table-soft: var(--on-table-soft);
+  --color-tray: var(--tray);
+  --color-tray-2: var(--tray-2);
+  --color-line: var(--tray-line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-yes: var(--yes);
+  --color-no: var(--no);
+  --color-maybe: var(--maybe);
 
-  /* Typography */
-  --color-ink: light-dark(#090d16, #f8fafc);
-  --color-ink-soft: light-dark(#4b5563, #94a3b8);
-  --color-ink-muted: light-dark(#6b7280, #64748b);
+  /* Names used by the account, friends and list screens. */
+  --color-paper: var(--table);
+  --color-surface: var(--tray);
+  --color-surface-hover: var(--tray-2);
+  --color-surface-subtle: var(--tray-2);
+  --color-ink: var(--on-table);
+  --color-ink-soft: var(--on-table-soft);
+  --color-border: var(--tray-line);
 
-  /* Borders & Shadows */
-  --color-border: light-dark(#090d16, #243046);
-  --color-border-subtle: light-dark(#e2e8f0, #182232);
-  --color-shadow: light-dark(#090d16, #020408);
+  --font-sans: "Onest Variable", system-ui, sans-serif;
+  --font-display: "Bagel Fat One", "Onest Variable", system-ui, sans-serif;
 
-  /* Accent Colors */
-  --color-coral: #ff5e36;
-  --color-sky: #0ea5e9;
-  --color-lime: #22c55e;
-  --color-violet: #8b5cf6;
-  --color-amber: #f59e0b;
-  --color-mint: light-dark(#dcfce7, #064e3b);
-  --color-blush: light-dark(#fee2e2, #7f1d1d);
-
-  --font-display: ui-rounded, "SF Pro Rounded", "Inter", system-ui, -apple-system, sans-serif;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: linear(0, 0.36 8%, 0.83 18%, 1.05 26%, 1.12 32%, 1.08 41%, 0.99 56%, 0.985 66%, 1);
 }
 
 @layer base {
   html {
-    font-family: var(--font-display);
-    color: var(--color-ink);
-    background: var(--color-paper);
-    color-scheme: light dark;
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--table);
   }
   body {
     min-height: 100dvh;
-    background: var(--color-paper);
-    color: var(--color-ink);
+    color: var(--on-table);
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
   }
-  button, input, select, textarea {
-    font: inherit;
-  }
-  /* Phones: no double-tap zoom delay or grey tap flash, and iOS keeps our text sizes. */
-  html {
-    -webkit-text-size-adjust: 100%;
-    -webkit-tap-highlight-color: transparent;
-  }
-  button, [role="button"], [role="radio"], [role="tab"], summary, a, label {
-    touch-action: manipulation;
-  }
-  /* Keep content clear of notches and the home indicator (viewport-fit=cover). */
-  body {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  :focus-visible {
-    outline: 3px solid var(--color-violet);
-    outline-offset: 2px;
-  }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 400; line-height: 1.05; text-wrap: balance; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button:not(:disabled), [role="button"], summary, select { cursor: pointer; }
+  button, [role="button"], [role="radio"], [role="tab"], summary, a, label { touch-action: manipulation; }
+  ::selection { background: var(--accent); color: var(--on-accent); }
+  input, textarea { caret-color: var(--no); }
+  :focus-visible { outline: 3px solid var(--on-table); outline-offset: 3px; }
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--on-table) 35%, transparent) transparent; }
 }
 
-/* Ensure any border-ink / border-2 uses the refined border token */
-@utility border-ink {
-  border-color: var(--color-border);
+/* The cloth: one lamp overhead, and a weave that belongs to the game. */
+.cloth {
+  background-color: var(--table);
+  background-image:
+    radial-gradient(120% 90% at 50% -10%, color-mix(in oklab, var(--table-lite) 90%, transparent), transparent 70%),
+    var(--weave, none);
+  transition: background-color 500ms var(--ease-out-expo);
+}
+[data-table="dibs"] .cloth, .cloth[data-table="dibs"] {
+  --w: color-mix(in oklab, var(--table-deep) 38%, transparent);
+  --weave: repeating-linear-gradient(0deg, var(--w) 0 36px, transparent 36px 72px), repeating-linear-gradient(90deg, var(--w) 0 36px, transparent 36px 72px);
+}
+[data-table="barricade"] .cloth, .cloth[data-table="barricade"] {
+  --w: color-mix(in oklab, var(--table-deep) 30%, transparent);
+  --weave: repeating-linear-gradient(115deg, var(--w) 0 90px, transparent 90px 180px);
+}
+[data-table="battleship"] .cloth, .cloth[data-table="battleship"] {
+  --w: color-mix(in oklab, var(--table-deep) 40%, transparent);
+  --weave: repeating-radial-gradient(circle at 50% 130%, transparent 0 46px, var(--w) 46px 50px, transparent 50px 92px);
+}
+[data-table="blindspot"] .cloth, .cloth[data-table="blindspot"] {
+  --w: color-mix(in oklab, var(--table-deep) 55%, transparent);
+  --weave: radial-gradient(circle at 18px 18px, var(--w) 5px, transparent 5.5px), radial-gradient(circle at 54px 54px, var(--w) 5px, transparent 5.5px);
+  background-size: auto, 72px 72px, 72px 72px;
+}
+[data-table="storychain"] .cloth, .cloth[data-table="storychain"] {
+  --w: color-mix(in oklab, var(--table-deep) 45%, transparent);
+  --weave: repeating-linear-gradient(0deg, transparent 0 38px, var(--w) 38px 40px);
 }
 
-@utility card {
-  @apply rounded-2xl border-2 border-border bg-surface p-5 shadow-[0_4px_0_0_var(--color-shadow)] transition-colors;
-}
+/* Lacquered controls: a lip along the bottom edge that flattens when pressed. */
 @utility btn {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 border-border px-4 py-2 font-extrabold
-    shadow-[0_3px_0_0_var(--color-shadow)] transition-all active:translate-y-[2px] active:shadow-[0_1px_0_0_var(--color-shadow)]
-    disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:active:translate-y-0;
+  @apply inline-flex min-h-12 select-none items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-bold leading-tight;
+  --lip: rgb(0 0 0 / 0.2);
+  box-shadow: inset 0 -4px 0 var(--lip), 0 5px 12px -5px rgb(0 0 0 / 0.45);
+  transition: transform 140ms var(--ease-out-expo), box-shadow 140ms var(--ease-out-expo), background-color 160ms, filter 160ms, opacity 160ms;
+  &:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
+  &:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 -1px 0 var(--lip), 0 1px 3px -1px rgb(0 0 0 / 0.45); }
+  &:disabled { cursor: not-allowed; opacity: 0.45; box-shadow: none; }
 }
-@utility btn-primary {
-  @apply btn bg-coral text-white hover:brightness-105 active:brightness-95;
-}
-@utility btn-secondary {
-  @apply btn bg-surface text-ink hover:bg-surface-hover;
-}
-@utility btn-danger {
-  @apply btn bg-surface text-ink hover:bg-blush;
+@utility btn-primary { @apply btn; background: var(--accent); color: var(--on-accent); }
+@utility btn-secondary { @apply btn; background: var(--tray-2); color: var(--on-table); --lip: color-mix(in oklab, var(--on-table) 14%, transparent); }
+@utility btn-danger { @apply btn; background: var(--no); color: #fff; }
+@utility btn-lg { @apply min-h-14 px-7 text-lg; }
+@utility btn-ghost {
+  @apply inline-flex min-h-11 select-none items-center justify-center gap-2 rounded-full px-4 text-sm font-bold;
+  transition: background-color 160ms;
+  &:hover:not(:disabled) { background: color-mix(in oklab, var(--on-table) 12%, transparent); }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 @utility field {
-  @apply min-h-11 w-full rounded-xl border-2 border-border bg-surface text-ink px-3 py-2 placeholder:text-ink-soft/60 focus:outline-none focus:ring-2 focus:ring-violet disabled:bg-paper disabled:opacity-60;
+  @apply min-h-12 w-full rounded-2xl px-4 py-2.5 text-base font-semibold;
+  background: light-dark(#fff, color-mix(in oklab, #000 34%, var(--table)));
+  color: var(--on-table);
+  box-shadow: inset 0 0 0 2px var(--tray-line);
+  transition: box-shadow 160ms;
+  &::placeholder { color: var(--on-table-soft); opacity: 0.85; font-weight: 500; }
+  &:focus { outline: none; box-shadow: inset 0 0 0 3px var(--on-table); }
+  &:disabled { opacity: 0.6; }
 }
-@utility label {
-  @apply mb-1.5 block text-sm font-extrabold text-ink-soft;
+@utility label { @apply mb-2 block text-sm font-bold; color: var(--on-table-soft); }
+/* A sheet of the tray material. For grouping real controls, not for decorating text. */
+@utility card {
+  @apply rounded-[28px] p-5;
+  background: var(--tray);
+  box-shadow: 0 18px 40px -22px rgb(0 0 0 / 0.55);
 }
+@utility numerals { font-variant-numeric: tabular-nums; }
+
+/* Pieces are alive: they blink out of step with each other. */
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5%) rotate(2deg); } }
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03, 0.97); } }
+@keyframes shake { 0%, 100% { transform: translate(0); } 20% { transform: translate(-6px, 3px); } 40% { transform: translate(5px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
+.shake { animation: shake 320ms linear; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
+
+/* Scenes */
+@keyframes reach { 0%, 55%, 100% { transform: translateY(16%); } 25% { transform: translateY(-20%); } 32% { transform: translateY(-14%); } }
+@keyframes hop { 0%, 50%, 100% { transform: translateY(0) scale(1); } 12% { transform: translateY(4%) scale(1.1, 0.9); } 26% { transform: translateY(-42%) scale(0.94, 1.07); } 40% { transform: translateY(0) scale(1.08, 0.92); } }
+@keyframes drift { 0%, 100% { transform: translateX(-3%); } 50% { transform: translateX(3%); } }
+@keyframes sail { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-4%); } }
+@keyframes scribble { 0%, 100% { transform: translate(0, 0) rotate(0); } 20% { transform: translate(-9%, 3%) rotate(-5deg); } 40% { transform: translate(3%, 6%) rotate(3deg); } 60% { transform: translate(-6%, 9%) rotate(-4deg); } 80% { transform: translate(5%, 3%) rotate(3deg); } }

@@ -42,6 +42,7 @@ export const GameType = {
   BARRICADE: 'barricade',
   BATTLESHIP: 'battleship',
   STORYCHAIN: 'storychain',
+  DIBS: 'dibs',
 } as const;
 export type GameType = (typeof GameType)[keyof typeof GameType];
 
@@ -66,9 +67,43 @@ export const StorychainPhase = {
   LOBBY: 'LOBBY',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
+  /** Everyone hunts for the smuggled words at once. */
+  HUNT: 'HUNT',
   REVEAL: 'REVEAL',
 } as const;
 export type StorychainPhase = (typeof StorychainPhase)[keyof typeof StorychainPhase];
+
+export const DibsPhase = {
+  LOBBY: 'LOBBY',
+  CALL: 'CALL',
+  GRAB: 'GRAB',
+  REVEAL: 'REVEAL',
+  GAME_OVER: 'GAME_OVER',
+} as const;
+export type DibsPhase = (typeof DibsPhase)[keyof typeof DibsPhase];
+
+/** What happened to one hand. */
+export const DibsResult = {
+  /** Kept their word and got the dish. */
+  KEPT: 'KEPT',
+  /** Lied, alone on an undefended dish: double. */
+  SNEAK: 'SNEAK',
+  /** Several liars on an undefended dish split it. */
+  SHARED: 'SHARED',
+  /** A lone thief caught by the owner. */
+  SLAPPED: 'SLAPPED',
+  /** Part of a gang of 2+ that shoved the owner aside. */
+  MOBBER: 'MOBBER',
+  /** The owner who got shoved. */
+  MOBBED: 'MOBBED',
+  /** Two or more owners pulling at the same dish: nobody eats. */
+  TUG: 'TUG',
+  /** Reached for a dish while owners were fighting over it. */
+  BLOCKED: 'BLOCKED',
+  /** Never reached for anything. */
+  NONE: 'NONE',
+} as const;
+export type DibsResult = (typeof DibsResult)[keyof typeof DibsResult];
 
 export const ErrorCode = {
   WRONG_PHASE: 'WRONG_PHASE',
@@ -99,5 +134,7 @@ export const ErrorCode = {
   ALREADY_TARGETED: 'ALREADY_TARGETED',
   CANNOT_TARGET_SELF: 'CANNOT_TARGET_SELF',
   TARGET_ELIMINATED: 'TARGET_ELIMINATED',
+  SPECIAL_UNAVAILABLE: 'SPECIAL_UNAVAILABLE',
+  WORD_MISSING: 'WORD_MISSING',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

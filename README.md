@@ -1,74 +1,71 @@
 # Playdeck
 
-*Real-time multiplayer browser party games for friends, game nights, and Discord calls.*
+*Five quick multiplayer games for friends, in the browser.* Make a room, send the link, play. Works on laptops and phones, light and dark.
 
-Playdeck is a real-time multiplayer party portal with 3 games, built for instant play: no accounts required, no database, and rooms you share with a short code or a link. Live at **https://playydeck.vercel.app** (note the double *y*). Works on desktop and phones.
+| Game | Players | In one line |
+|---|---|---|
+| **Dibs** | 2–6 | Call dibs out loud, then secretly decide whether you meant it. |
+| **Barricade** | 2–4 | Race to the crown and wall off everyone else. |
+| **Battleship** | 2–4 | Hide your fleet, sink everybody's. |
+| **Blindspot** | 2–5 | Everyone can see who you are, except you. |
+| **Storychain** | 2–8 | Write a story together and smuggle in a word. |
 
-### 🎮 Featured Games
-1. **Blindspot** (2–5 Players): *Everyone can see who you are, except you.* Ask questions, make guesses, and deduce your secret identity.
-2. **Barricade** (2–4 Players): *King of the Hill Tactical Maze.* Race your pawn to the crown at the center of the grid and place walls to block rivals.
-3. **Battleship** (2–4 Players): *Free-for-All Naval Warfare.* Deploy your 5-warship fleet secretly, then track and fire artillery across multiple opponent radar screens simultaneously.
-
-- No accounts needed, no database, no paid services. Rooms live in memory, joined with a short code or an invite link (`/?room=ABCDE`). Optional login, friends and cloud decks light up when Supabase is configured (see [Configuration](#configuration)).
-- Server-authoritative: the server verifies moves, validates collisions/bounds, owns timers, and enforces fog-of-war privacy snapshots.
-
-### Preview
-▶ [Watch the 25-second Blindspot promo](docs/media/blindspot.mp4) (no sound)
+- **No accounts, no database.** Rooms live in memory and are joined with a code or link (`/?room=ABCDE`). Optional login, friends and cloud lists switch on when Supabase is configured.
+- **One room, all night.** The host can switch games without anyone leaving, and the room keeps a tally of wins.
+- **Bots** can fill seats in Dibs, Barricade and Battleship, so you can try those alone.
+- **The server is the referee.** It checks every move, owns every timer, and only sends each player what they are allowed to see.
 
 ## Contents
-[How it plays](#how-it-plays) · [Repo layout](#repo-layout) · [Setup](#setup) · [Develop](#develop) · [Test](#test) · [Configuration](#configuration) · [Deploy](#deploy) · [Known limitations](#known-limitations) · [Security notes](#security-notes)
+[The games](#the-games) · [Repo layout](#repo-layout) · [Setup](#setup) · [Develop](#develop) · [Test](#test) · [Configuration](#configuration) · [Deploy](#deploy) · [Known limitations](#known-limitations) · [Security notes](#security-notes)
 
-## How it plays
+## The games
 
-Playdeck features 3 distinct multiplayer games within a unified room lobby and real-time WebSocket protocol:
+### Dibs
+Each round, dishes worth 1 to 9 points land on the table. First everyone **calls dibs** on one, and all the calls are shown. Then everyone **grabs** in secret, and all the hands shoot out at once.
 
-### 1. Blindspot (2–5 Players)
-*Deduce who you are before everyone else.*
-- **Setup:** The host selects a built-in category (Pop Culture, Animals, History, Video Games, etc.) or creates a custom list.
-- **Identity Assignment:** Each player is secretly assigned a character or object that *everyone else can see except them*.
-- **The Turn:** Ask a question (e.g., *"Am I fictional?"*) or attempt a direct guess (never both). Other players answer simultaneously with private responses that reveal together once everyone responds.
-- **Guessing:** Matching ignores case, accents and punctuation, with fuzzy matching for near misses, and the host can accept a "close enough" guess.
-- **Scoring & Endgame:** Placement scoring: with 4 players the 1st correct guess earns 4 points, the 2nd earns 3, and so on (never below 1). A wrong guess just passes your turn, with no penalty. Solved players stay in as answerers so rounds never stall.
-- **Modes:** Text mode (type questions in the browser) or Voice mode (ask out loud on a call, others tap Yes / No / Not sure). On your turn there are one-tap quick questions, and answerers can press <kbd>Y</kbd>, <kbd>N</kbd> or <kbd>S</kbd>.
+| At a dish | Result |
+|---|---|
+| You called it and came alone | You get it |
+| You sneak in and nobody is guarding it | Double points |
+| Several sneaks, nobody guarding it | They split it |
+| One thief, and the owner is there | The thief is slapped and hands the owner 2 points |
+| Two or more thieves against one owner | They shove the owner aside and split double |
+| Two or more owners | They fight, nobody eats, and the dish is worth 1 more next round |
 
-### 2. Barricade (2–4 Players)
-*King of the Hill tactical race and maze builder.*
-- **Objective:** First pawn to step onto the golden crown at coordinate **F6 (5, 5)** wins the match.
-- **Board & Movement:** 11×11 grid (121 tiles). On your turn, choose between moving your pawn 1 orthogonal step (jumping over adjacent opponents is allowed) or placing a 2-segment barricade.
-- **Wall Strategy:** Place walls (configurable from **5 to 10 per player**). Walls span between tile intersections horizontally or vertically (`R` or `Space` to rotate). On phones, tap to aim a wall (with a preview) and confirm with the pinned button.
-- **Fairness Guarantee:** The server enforces pathfinding validation (BFS) to guarantee that placed walls never completely trap any player from reaching the crown.
+Everyone's record of kept promises is public. From round 3 one dish is covered and one player peeks at it. The last course counts double.
+`server/test/dibs.test.ts` plays bots against always-honest and always-lying players to keep both from running away with a 4-player game. With 6 players, lying pays better.
 
-### 3. Battleship (2–4 Players)
-*Multiplayer naval radar combat with real-time fog of war.*
-- **Fleet Deployment:** Deploy your 5-warship armada across a 10×10 oceanic grid:
-  - Carrier (5 cells), Battleship (4 cells), Cruiser (3 cells), Submarine (3 cells), Destroyer (2 cells).
-  - Controls: click with a live green/red ghost preview, rotate via <kbd>R</kbd>, <kbd>Space</kbd>, right-click or by clicking a placed ship, plus quick randomize. On phones, pick a ship and tap the ocean.
-- **Multi-Target Radar Warfare:** Switch between opponents' radar screens using target tabs (shown when there is more than one rival). Strikes give instant hit, miss and ship-sunk feedback. Optional "extra shot on hit" rule. On phones, tap to aim and press **Fire**.
-- **Turn Rotation & Elimination:** When a fleet is entirely sunk, that player is eliminated from firing but can spectate remaining warfare until the last fleet stands.
+### Barricade
+First to the crown at the centre of an 11×11 board wins. Each turn, take a step (jumping neighbours) or lay a two-tile wall; aiming a wall shows how many extra steps it costs each rival. Nobody can ever be sealed off completely. Power tiles: **bricks** (+2 walls), **boots** (move again), **hammer** (walk through a wall and break it).
 
----
+### Battleship
+Place five ships, then take turns firing at any rival. Three ships carry a one-use weapon, lost if the ship sinks first: **scout plane** (carrier, looks at 3×3), **barrage** (battleship, a plus of five squares) and **torpedo** (submarine, runs along a row or column until it hits something).
 
-### Universal Platform Features
-- **No signups needed:** Rooms live strictly in memory; join instantly with a 5-letter code or invite link (`/?room=ABCDE`).
-- **Phone friendly:** Touch-first controls (tap to aim, then confirm), 44px tap targets and notch-safe layouts.
-- **Optional accounts:** With Supabase configured you get a username login, friends and cloud-saved custom decks. Without it the game works exactly as before.
-- **Resilient reconnects:** Seamless automatic reconnection tokens preserve your seat, active turns, and game states across browser refreshes or network hiccups.
-- **Timers & host controls:** Host-configurable timers (off / 15s / 30s / 45s / 60s) with automatic skip and AFK protection to keep party games moving smoothly.
-- **Privacy & security:** Server-authoritative engine verifies every move and sends fog-of-war filtered snapshots so secret identities and hidden warships can never be inspected in client network logs.
+### Blindspot
+Everyone wears a card only the others can read. On your turn ask a yes/no question, typed or out loud on a call, or make one guess. Answers flip over together. Solving first scores most; a wrong guess only passes your turn. Play a built-in deck or your own list.
+
+### Storychain
+Take turns adding a line, usually seeing only the one before. Each line must hide a **secret word**. At the end everyone hunts for the smuggled words, then the story is read out and the culprits unmasked: a point for each word you catch, and one for each friend you fool.
 
 ## Repo layout
 
 ```
-shared/   Zod schemas, event payload types, phase enums, snapshot types (single source of truth for the protocol)
+shared/   The protocol: Zod schemas, event payloads, snapshot types, constants
 server/   Node + TypeScript + Socket.IO (Express only serves /health)
-  src/game/      pure game state machine: reduce(state, action, ctx) -> new state + events (no networking, no clocks)
-  src/gameServer.ts   sockets, sessions, rate limits, per-room timer scheduling
-client/   React 19 + TypeScript + Vite 7 + Tailwind CSS 4
-  src/battleship/, src/barricade/   the other two engines (same reducer pattern)
-docs/MANUAL_TESTING.md   checklist for real browsers, phones and bad networks
-supabase/                optional schema for login, friends and cloud decks
-render.yaml              Render blueprint for the server
+  src/engines.ts        one small interface every game implements
+  src/gameServer.ts     sockets, sessions, rate limits, timers, bots, switching games
+  src/<game>/           pure rules (state + action -> state + events), per-player snapshot, bot
+client/   React 19 + Vite 7 + Tailwind CSS 4 + motion
+  src/ui/               the shared table: Stage, Lobby, Finale, Piece (players), controls
+  src/lib/sound.ts      every sound, synthesised in the browser
+  src/screens/<game>/   one folder per game (`game/` on the server is Blindspot)
+DESIGN.md               the design rules; read before touching the client
+docs/MANUAL_TESTING.md  checklist for real browsers, phones and bad networks
+supabase/               optional schema for login, friends and cloud lists
+render.yaml             Render blueprint for the server
 ```
+
+**Adding a game:** add its type and schemas in `shared/`, an engine in `server/src/<game>/` registered in `engines.ts`, its events in `gameServer.ts`, and a screen in `client/src/screens/<game>/` listed in `App.tsx`, `ui/Lobby.tsx` and `ui/Scene.tsx`.
 
 Tailwind **v4** is used with the `@tailwindcss/vite` plugin (no `tailwind.config.js`; theme tokens live in `client/src/index.css`).
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import { download, slug, toJson, toText } from '../lib/listIO';
 import { useSavedLists, type SavedList, type SavedListStore } from '../lib/savedLists';
 import { ConfirmButton } from './ui';
@@ -10,39 +11,62 @@ export function SavedListsManager({ store }: { store?: SavedListStore }) {
   const [editing, setEditing] = useState<SavedList | 'new' | null>(null);
 
   return (
-    <section className="card" aria-labelledby="saved-h">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="saved-h" className="text-xl font-extrabold">
-          Your saved lists
-        </h2>
-        <button type="button" className="btn-secondary !min-h-9" onClick={() => setEditing('new')}>
-          New list
+    <section className="card flex flex-col gap-4" aria-labelledby="saved-h">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="saved-h" className="font-display text-2xl leading-none sm:text-3xl">
+            Your saved lists
+          </h2>
+          <p className="mt-1 text-sm text-on-table-soft">Saved lists stay in this browser and don't sync to other devices.</p>
+        </div>
+        <button type="button" className="btn-secondary" onClick={() => setEditing('new')}>
+          <Plus size={18} strokeWidth={2.8} />
+          <span>New list</span>
         </button>
       </div>
-      <p className="mt-1 text-sm text-ink-soft">Custom lists you save stay in this browser. They don't sync to other devices.</p>
 
       {lists.length === 0 ? (
-        <p className="mt-3 text-ink-soft">Nothing saved yet. Make a list of your own characters, inside jokes or anything else, and the host can play with it.</p>
+        <p className="rounded-2xl bg-tray-2 px-4 py-5 text-sm text-on-table-soft">
+          Nothing saved yet. Make a list of your own characters, inside jokes or anything else, and the host can play with it.
+        </p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="flex flex-col gap-2">
           {lists.map((l) => (
-            <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-ink px-3 py-2">
+            <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-tray-2 px-4 py-3">
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">{l.name}</span>
-                <span className="text-sm text-ink-soft">{l.items.length} items</span>
+                <span className="block truncate font-bold text-on-table">{l.name}</span>
+                <span className="block text-sm text-on-table-soft">{l.items.length} items</span>
               </span>
-              <button type="button" className="btn-secondary !min-h-9 !px-3 text-sm" onClick={() => setEditing(l)}>
-                Edit
+              <button type="button" className="btn-ghost" onClick={() => setEditing(l)}>
+                <Pencil size={16} strokeWidth={2.4} />
+                <span>Edit</span>
               </button>
-              <button type="button" className="btn-secondary !min-h-9 !px-3 text-sm" aria-label={`Export ${l.name} as JSON`} onClick={() => download(`${slug(l.name)}.json`, toJson(l.name, l.items), 'application/json')}>
-                JSON
+              <button
+                type="button"
+                className="btn-ghost"
+                aria-label={`Export ${l.name} as JSON`}
+                onClick={() => download(`${slug(l.name)}.json`, toJson(l.name, l.items), 'application/json')}
+              >
+                <Download size={16} strokeWidth={2.4} />
+                <span>JSON</span>
               </button>
-              <button type="button" className="btn-secondary !min-h-9 !px-3 text-sm" aria-label={`Export ${l.name} as text`} onClick={() => download(`${slug(l.name)}.txt`, toText(l.items), 'text/plain')}>
-                Text
+              <button
+                type="button"
+                className="btn-ghost"
+                aria-label={`Export ${l.name} as text`}
+                onClick={() => download(`${slug(l.name)}.txt`, toText(l.items), 'text/plain')}
+              >
+                <Download size={16} strokeWidth={2.4} />
+                <span>Text</span>
               </button>
               <ConfirmButton
-                label="Delete"
-                className="btn-danger !min-h-9 !px-3 text-sm"
+                label={
+                  <>
+                    <Trash2 size={16} strokeWidth={2.4} />
+                    <span>Delete</span>
+                  </>
+                }
+                className="btn-danger !min-h-10 !px-4 text-sm"
                 title={`Delete “${l.name}”?`}
                 body="This removes it from this browser. Export it first if you want a copy."
                 confirmLabel="Delete"
@@ -57,7 +81,7 @@ export function SavedListsManager({ store }: { store?: SavedListStore }) {
       )}
 
       {editing && (
-        <div className="mt-4">
+        <div className="rounded-3xl bg-tray-2 p-4 sm:p-5">
           <ListEditor
             key={editing === 'new' ? 'new' : editing.id}
             store={s}

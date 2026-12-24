@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, inviteLink, normalizeRoomCode, roomFromUrl, statusFor } from '../lib/view';
+import { ANSWER_BG, formatClock, inviteLink, normalizeRoomCode, roomFromUrl, statusFor } from '../lib/view';
 import { gameSnapshot } from './factory';
 
 describe('status text', () => {
@@ -23,6 +23,11 @@ describe('status text', () => {
 });
 
 describe('helpers', () => {
+  it('uses Playdeck semantic answer token classes', () => {
+    expect(ANSWER_BG.YES).toContain('bg-yes');
+    expect(ANSWER_BG.NO).toContain('bg-no');
+    expect(ANSWER_BG.NOT_SURE).toContain('bg-maybe');
+  });
   it('normalizes room codes and reads invites', () => {
     expect(normalizeRoomCode(' ab-c d2 ')).toBe('ABCD2');
     expect(roomFromUrl('?room=abcde')).toBe('ABCDE');

@@ -1,13 +1,18 @@
 import { io } from 'socket.io-client';
 import {
   ErrorCode,
+  serverEventNames,
   type Answer,
   type BarricadeSettingsPatch,
   type BattleshipSettingsPatch,
   type BattleshipShipPlacement,
+  type BattleshipSpecialKind,
+  type DibsSettingsPatch,
+  type EmoteId,
   type GameType,
   type ListSelection,
   type RoomSnapshot,
+  type ServerEventName,
   type SessionPayload,
   type SettingsPatch,
   type StorychainSettingsPatch,
@@ -29,6 +34,8 @@ export interface ClientState {
   /** A create/join request is in flight. */
   pending: boolean;
   formError: string | null;
+  /** The face or line each player is showing right now. */
+  emotes: Record<string, { id: number; emote: EmoteId }>;
 }
 
 /** The slice of a Socket.IO socket the client needs (lets tests inject a fake). */
@@ -68,7 +75,9 @@ export class GameClient {
     toasts: [],
     pending: false,
     formError: null,
+    emotes: {},
   };
+  private eventListeners = new Map<string, Set<(payload: any) => void>>();
   private listeners = new Set<() => void>();
   private toastId = 0;
   private resuming = false;
@@ -102,6 +111,10 @@ export class GameClient {
       if (e.correct) this.toast('success', 'You got it! Your identity is revealed to you.');
       else this.toast('info', 'Not quite! Keep investigating.');
     });
+    for (const name of serverEventNames) {
+      s.on(name, (payload: unknown) => this.eventListeners.get(name)?.forEach((fn) => fn(payload)));
+    }
+    s.on('emote', (e: { playerId: string; emote: EmoteId }) => this.showEmote(e.playerId, e.emote));
     s.on('game_error', (e: { code: string; message: string }) => this.onError(e));
   }
 
@@ -111,6 +124,22 @@ export class GameClient {
     return () => this.listeners.delete(fn);
   };
   getState = (): ClientState => this.state;
+  /** One-off happenings (a shot landed, a wall went up). They arrive just before the snapshot that includes them. */
+  onEvent = (name: ServerEventName, fn: (payload: any) => void): (() => void) => {
+    let set = this.eventListeners.get(name);
+    if (!set) this.eventListeners.set(name, (set = new Set()));
+    set.add(fn);
+    return () => set.delete(fn);
+  };
+  private showEmote(playerId: string, emote: EmoteId): void {
+    const id = ++this.toastId;
+    this.set({ emotes: { ...this.state.emotes, [playerId]: { id, emote } } });
+    setTimeout(() => {
+      if (this.state.emotes[playerId]?.id !== id) return;
+      const { [playerId]: _gone, ...rest } = this.state.emotes;
+      this.set({ emotes: rest });
+    }, 2800);
+  }
   private set(patch: Partial<ClientState>): void {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
@@ -221,6 +250,21 @@ export class GameClient {
   storychainReact(sentenceId: string, emoji: string): void {
     this.send('storychain_react', { sentenceId, emoji });
   }
+  battleshipSpecial(targetId: string, kind: BattleshipSpecialKind, x: number, y: number, axis?: 'h' | 'v'): void {
+    this.send('battleship_special', { targetId, kind, x, y, ...(axis ? { axis } : {}) });
+  }
+  storychainAccuse(sentenceId: string, tokenIndex: number | null): void {
+    this.send('storychain_accuse', { sentenceId, tokenIndex });
+  }
+  storychainDoneHunting = (): void => this.send('storychain_done_hunting');
+  updateDibsSettings(settings: DibsSettingsPatch): void {
+    this.send('update_dibs_settings', { settings });
+  }
+  dibsCall = (dishId: string): void => this.send('dibs_call', { dishId });
+  dibsGrab = (dishId: string): void => this.send('dibs_grab', { dishId });
+  emote = (emote: EmoteId): void => this.send('send_emote', { emote });
+  changeGame = (gameType: GameType): void => this.send('change_game', { gameType });
+  addBot = (): void => this.send('add_bot');
   startGame = (): void => this.send('start_game');
   ask = (text: string): void => this.send('submit_question', { text });
   answer = (answer: Answer): void => this.send('submit_answer', { answer });

@@ -133,6 +133,27 @@ export function getValidMoves(
   return moves;
 }
 
+export interface HammerMove extends Position {
+  /** The wall that breaks. Exactly one can stand between two cells, since walls may not overlap. */
+  wall: Wall;
+}
+
+/** Steps a hammer makes possible: one cell straight through a wall, never onto or over another pawn. */
+export function getHammerMoves(
+  player: { position: Position; hammers: number },
+  allPlayers: readonly { position: Position }[],
+  walls: readonly Wall[],
+  size = BARRICADE_GRID_SIZE,
+): HammerMove[] {
+  if (player.hammers <= 0) return [];
+  const { x, y } = player.position;
+  return [{ x, y: y - 1 }, { x, y: y + 1 }, { x: x - 1, y }, { x: x + 1, y }].flatMap((to) => {
+    if (!inBounds(to, size) || allPlayers.some((p) => posKey(p.position) === posKey(to))) return [];
+    const wall = walls.find((w) => isWallBlocked(player.position, to, [w]));
+    return wall ? [{ ...to, wall }] : [];
+  });
+}
+
 /**
  * Breadth-First Search to verify if a path exists from `from` to `to`.
  */

@@ -4,7 +4,13 @@ import type {
   BattleshipSettingsPatch,
   BattleshipShipPlacement,
   BattleshipShot,
+  BattleshipSnapshot,
+  BattleshipSpecialKind,
+  BattleshipVolley,
 } from '@whoami/shared';
+
+export type BattleshipSpecialState = BattleshipSnapshot['yourSpecials'][number]['state'];
+export type BattleshipSpotted = BattleshipSnapshot['spotted'][number];
 
 export interface BattleshipPlayerInternal {
   id: string;
@@ -20,11 +26,15 @@ export interface BattleshipPlayerInternal {
   ships: BattleshipShipPlacement[];
   shotsReceived: BattleshipShot[];
   sunkShips: string[];
+  specials: Record<BattleshipSpecialKind, BattleshipSpecialState>;
+  /** What this player's scout plane saw. Never shown to anyone else. */
+  spotted: BattleshipSpotted[];
 }
 
 export interface BattleshipTimerState {
   seq: number;
   deadline: number | null;
+  /** Time left on a paused clock; null while it is running. */
   remainingMs: number | null;
 }
 
@@ -38,8 +48,12 @@ export interface BattleshipGameState {
   activeId: string | null;
   turnCount: number;
   winnerId: string | null;
+  /** Survives into the rematch, where somebody else gets to fire first. */
+  lastWinnerId: string | null;
   lastShot: BattleshipShot | null;
+  lastVolley: BattleshipVolley | null;
   timer: BattleshipTimerState | null;
+  timerSeq: number;
   seen: string[];
   lastActivity: number;
   graceMs: number;
@@ -47,11 +61,13 @@ export interface BattleshipGameState {
 
 export interface BattleshipCtx {
   now: number;
+  rng?: () => number;
   timerScale?: number;
 }
 
 export type BattleshipGameEvent =
   | { type: 'game_started'; phase: BattleshipPhase }
+  | { type: 'battleship_volley'; volley: BattleshipVolley }
   | { type: 'battleship_shot_result'; shot: BattleshipShot }
   | { type: 'battleship_ship_sunk'; targetId: string; shipName: string }
   | { type: 'battleship_player_eliminated'; playerId: string }
@@ -72,6 +88,16 @@ export type BattleshipAction =
   | { type: 'start_game'; actionId: string; playerId: string }
   | { type: 'battleship_place_ships'; actionId: string; playerId: string; ships: BattleshipShipPlacement[] }
   | { type: 'battleship_fire'; actionId: string; playerId: string; targetId: string; x: number; y: number }
+  | {
+      type: 'battleship_special';
+      actionId: string;
+      playerId: string;
+      targetId: string;
+      kind: BattleshipSpecialKind;
+      x: number;
+      y: number;
+      axis?: 'h' | 'v';
+    }
   | { type: 'restart_game'; actionId: string; playerId: string }
   | { type: 'return_to_lobby'; actionId: string; playerId: string }
   | { type: 'disconnect'; playerId: string }

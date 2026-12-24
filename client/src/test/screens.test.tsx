@@ -28,14 +28,17 @@ describe('Home', () => {
     expect(screen.getByRole('button', { name: /create a room/i })).toBeDisabled();
     act(() => socket.trigger('connect'));
     expect(screen.queryByText(/Waking up the server/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Server ready/i)).toBeInTheDocument();
+    expect(screen.getByText('Server ready')).toHaveClass('sr-only');
   });
 
-  it('creates a room with the entered name', async () => {
+  it('nudges for a missing name instead of disabling Create, and creates a room with the entered name', async () => {
     const { socket } = setup();
     const user = userEvent.setup();
     const create = screen.getByRole('button', { name: /create a room/i });
-    expect(create).toBeDisabled();
+    expect(create).toBeEnabled();
+    await user.click(create);
+    expect(socket.last('create_room')).toBeUndefined();
+    expect(screen.getByLabelText('Your name')).toHaveFocus();
     await user.type(screen.getByLabelText('Your name'), 'Maya');
     await user.click(create);
     expect(socket.last('create_room')).toMatchObject({ name: 'Maya' });
@@ -46,7 +49,7 @@ describe('Home', () => {
     const { socket } = setup();
     const user = userEvent.setup();
     expect(screen.getByLabelText('Room code')).toHaveValue('ABCDE');
-    expect(screen.getByText(/You were invited/i)).toBeInTheDocument();
+    expect(screen.getByText(/invited/i)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Your name'), 'Leo');
     await user.click(screen.getByRole('button', { name: 'Join' }));
     expect(socket.last('join_room')).toMatchObject({ roomCode: 'ABCDE', name: 'Leo' });
@@ -64,14 +67,21 @@ describe('Home', () => {
 });
 
 describe('Lobby', () => {
-  it('host sees editable settings, invite link and a disabled Start until a category is chosen', async () => {
+  it('host sees editable settings, invite link and a disabled Start until a deck is chosen', async () => {
     const { socket } = setup(snapshot());
     const user = userEvent.setup();
     expect(screen.getByTestId('room-code')).toHaveTextContent('ABCDE');
     expect(screen.getByRole('button', { name: /copy invite link/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start game' })).toBeDisabled();
+    expect(screen.getByText('Pick a deck first')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: 'Animals' }));
     expect(socket.last('update_room_settings')).toMatchObject({ list: { kind: 'category', id: 'animals' } });
+
+    await user.click(screen.getByRole('radio', { name: 'Out loud' }));
+    expect(socket.last('update_room_settings')).toMatchObject({ settings: { mode: 'voice' } });
+
+    await user.click(screen.getByText('More rules'));
     await user.selectOptions(screen.getByLabelText('Turn time limit'), '60');
     expect(socket.last('update_room_settings')).toMatchObject({ settings: { turnTimeoutSec: 60 } });
   });
@@ -98,14 +108,16 @@ describe('Lobby', () => {
     expect(screen.getByText(evil)).toBeInTheDocument();
     expect(screen.getByText('<b>bold</b>')).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull();
-    expect(document.querySelector('b')).toBeNull();
+    expect([...document.querySelectorAll('b')].some((b) => b.textContent === 'bold')).toBe(false);
   });
 });
 
 describe('Game', () => {
   it('hides your own identity, shows everyone else\'s', () => {
     setup(gameSnapshot());
-    expect(within(screen.getByTestId('player-Ann')).getByText('Your identity is hidden from you.')).toBeInTheDocument();
+    const mySeat = screen.getByTestId('player-Ann');
+    expect(within(mySeat).getByLabelText('Hidden identity')).toBeInTheDocument();
+    expect(within(mySeat).getByText('?')).toBeInTheDocument();
     expect(within(screen.getByTestId('player-Bob')).getByText('Shrek')).toBeInTheDocument();
     expect(within(screen.getByTestId('player-Cara')).getByText('Batman')).toBeInTheDocument();
   });
@@ -119,7 +131,20 @@ describe('Game', () => {
     await user.type(screen.getByLabelText(/Your question/), 'Am I alive?');
     await user.click(ask);
     expect(socket.last('submit_question')).toMatchObject({ text: 'Am I alive?' });
+  });
 
+  it('quick-question chips fill the input', async () => {
+    setup(gameSnapshot());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Am I an animal?' }));
+    expect(screen.getByLabelText(/Your question/)).toHaveValue('Am I an animal?');
+  });
+
+  it('voice mode offers one big I\'ve asked it button', async () => {
+    const { socket } = setup(gameSnapshot({ settings: { mode: 'voice', maxTurnsPerPlayer: 10, answerTimeoutSec: null, turnTimeoutSec: null, timeoutAction: 'HOST_DECIDES' } }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /I’ve asked it/i }));
+    expect(socket.last('submit_question')).toMatchObject({ text: '(Voice question)' });
   });
 
   it('guess mode sends submit_guess', async () => {
@@ -131,12 +156,12 @@ describe('Game', () => {
     expect(socket.last('submit_guess')).toMatchObject({ text: 'Pikachu' });
   });
 
-  it('off-turn players cannot ask or guess and see who is playing', () => {
+  it('off-turn players cannot ask or guess and do not see host tools', () => {
     setup(gameSnapshot({ youId: 'b' }));
     expect(screen.getByTestId('status')).toHaveTextContent("Ann's turn");
     expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Make a guess' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Host controls')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Host tools' })).not.toBeInTheDocument();
   });
 
   it('answerers get Yes / No / Not sure; the choice locks in', async () => {
@@ -146,29 +171,54 @@ describe('Game', () => {
     expect(screen.getByTestId('question')).toHaveTextContent('Am I a toy?');
     await user.click(screen.getByRole('button', { name: 'Not sure' }));
     expect(socket.last('submit_answer')).toMatchObject({ answer: 'NOT_SURE' });
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeDisabled();
   });
 
   it('the questioner sees progress but no answer buttons', () => {
     const pending = { askerId: 'a', text: 'Am I a toy?', required: ['b', 'c'], answeredBy: ['b'], timedOut: false, yourAnswer: null };
     setup(gameSnapshot({ phase: 'COLLECTING_ANSWERS', pending }));
     expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Answered: 1\/2/)).toBeInTheDocument();
+    expect(screen.getByText(/Answered:/)).toHaveTextContent('1/2');
     expect(screen.getByText(/Waiting on Cara/)).toBeInTheDocument();
   });
 
-  it('host controls: skip, and ending the round needs confirmation (no alert())', async () => {
+  it('host controls in menu popover: skip, accept close guess, remove away player, and end round needs confirmation (no alert())', async () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
-    const { socket } = setup(gameSnapshot({ youId: 'a' }));
+    const { socket } = setup(
+      gameSnapshot({
+        youId: 'a',
+        players: [
+          player({ id: 'a', name: 'Ann', isHost: true, identity: null }),
+          player({ id: 'b', name: 'Bob', color: 'lime', identity: 'Shrek', wrongGuesses: 1 }),
+          player({ id: 'c', name: 'Cara', color: 'violet', identity: 'Batman', connected: false }),
+        ],
+      }),
+    );
     const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Host tools' }));
+    expect(screen.getByRole('button', { name: /Skip answer/ })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Skip turn' }));
     expect(socket.last('skip_turn')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Skip answer/ })).toBeDisabled();
 
+    await user.click(screen.getByRole('button', { name: 'Host tools' }));
+    await user.click(screen.getByRole('button', { name: /Accept Bob’s guess/i }));
+    expect(socket.last('accept_guess')).toMatchObject({ playerId: 'b' });
+
+    await user.click(screen.getByRole('button', { name: 'Host tools' }));
     await user.click(screen.getByRole('button', { name: 'End round' }));
     expect(socket.last('end_round')).toBeUndefined();
-    const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'End round' }));
+    const endDialog = screen.getByRole('dialog');
+    await user.click(within(endDialog).getByRole('button', { name: 'End round' }));
     expect(socket.last('end_round')).toMatchObject({ confirm: true });
+
+    await user.click(screen.getByRole('button', { name: 'Host tools' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Cara' }));
+    const kickDialog = screen.getByRole('dialog');
+    await user.click(within(kickDialog).getByRole('button', { name: 'Remove' }));
+    expect(socket.last('kick_player')).toMatchObject({ playerId: 'c' });
+
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
@@ -182,12 +232,11 @@ describe('Game', () => {
       ],
     };
     const view = setup(gameSnapshot({ youId: 'c', phase: 'SHOWING_ANSWERS', reveal }));
-    const panel = screen.getByLabelText('Revealed answers');
-    expect(within(panel).getByText('Yes')).toBeInTheDocument();
-    expect(within(panel).getByText('Not sure (auto)')).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: 'Next turn' })).not.toBeInTheDocument();
+    expect(screen.getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('Not sure (auto)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next turn' })).not.toBeInTheDocument();
     act(() => view.socket.trigger('room_updated', gameSnapshot({ youId: 'a', phase: 'SHOWING_ANSWERS', reveal })));
-    expect(within(screen.getByLabelText('Revealed answers')).getByRole('button', { name: 'Next turn' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next turn' })).toBeInTheDocument();
   });
 
   it('shows the timer only when enabled and a paused banner when the host is away', () => {
@@ -242,23 +291,17 @@ describe('Game', () => {
       history,
     }));
 
-    // Initially "All" shows questions from both Ann and Bob
     expect(screen.getByText('“Am I a human?”')).toBeInTheDocument();
     expect(screen.getByText('“Am I an animal?”')).toBeInTheDocument();
 
-    // Filter to Ann's questions
     await user.click(screen.getByTestId('history-filter-Ann'));
     expect(screen.getByText('“Am I a human?”')).toBeInTheDocument();
     expect(screen.queryByText('“Am I an animal?”')).not.toBeInTheDocument();
-    expect(screen.getByText(/Your questions & clues/)).toBeInTheDocument();
 
-    // Filter to Bob's questions
     await user.click(screen.getByTestId('history-filter-Bob'));
     expect(screen.getByText('“Am I an animal?”')).toBeInTheDocument();
     expect(screen.queryByText('“Am I a human?”')).not.toBeInTheDocument();
-    expect(screen.getByText(/Bob’s questions/)).toBeInTheDocument();
 
-    // Reset back to All
     await user.click(screen.getByTestId('history-filter-all'));
     expect(screen.getByText('“Am I a human?”')).toBeInTheDocument();
     expect(screen.getByText('“Am I an animal?”')).toBeInTheDocument();
@@ -274,13 +317,14 @@ describe('Results', () => {
     ],
   };
 
-  it('reveals identities and a leaderboard; the host can play again or go back', async () => {
+  it('reveals identities and standings; the host can play again or go back', async () => {
     const { socket } = setup(gameSnapshot({ phase: 'ROUND_RESULTS', results, players: [player({ id: 'a', name: 'Ann', isHost: true }), player({ id: 'b', name: 'Bob' })] }));
     const user = userEvent.setup();
-    expect(within(screen.getByTestId('result-Bob')).getByText('Shrek')).toBeInTheDocument();
-    expect(within(screen.getByTestId('result-Ann')).getByText('Solved')).toBeInTheDocument();
+    const standings = within(screen.getByRole('list', { name: 'Final standings' })).getAllByRole('listitem');
+    expect(standings.find((li) => li.textContent?.includes('Bob'))).toHaveTextContent(/was Shrek.*Unsolved/);
+    expect(standings.find((li) => li.textContent?.includes('Ann'))).toHaveTextContent(/was Pikachu.*Solved/);
     expect(screen.getByText('Round ended with one player remaining.')).toBeInTheDocument();
-    const board = screen.getByRole('heading', { name: 'Leaderboard' }).closest('section')!;
+    const board = screen.getByRole('list', { name: 'Final standings' });
     expect(within(board).getAllByRole('listitem')[0]).toHaveTextContent('Ann');
     await user.click(screen.getByRole('button', { name: 'Play again' }));
     expect(socket.last('restart_round')).toBeTruthy();
@@ -291,10 +335,11 @@ describe('Results', () => {
   it('non-hosts wait', () => {
     setup(gameSnapshot({ youId: 'b', phase: 'ROUND_RESULTS', results, players: [player({ id: 'a', name: 'Ann', isHost: true }), player({ id: 'b', name: 'Bob' })] }));
     expect(screen.queryByRole('button', { name: 'Play again' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Waiting for the host to start the next round/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for the host/i)).toBeInTheDocument();
   });
 
-  it('displays questions asked by each player separately in results', () => {
+  it('displays questions asked by each player separately in results', async () => {
+    const user = userEvent.setup();
     const history = [
       {
         kind: 'question' as const,
@@ -319,6 +364,8 @@ describe('Results', () => {
         players: [player({ id: 'a', name: 'Ann', isHost: true }), player({ id: 'b', name: 'Bob' })],
       }),
     );
+    await user.click(within(screen.getByTestId('result-Ann')).getByText(/questions \(1\)/i));
+    await user.click(within(screen.getByTestId('result-Bob')).getByText(/questions \(1\)/i));
     expect(within(screen.getByTestId('result-Ann')).getByText('“Am I electric type?”')).toBeInTheDocument();
     expect(within(screen.getByTestId('result-Bob')).getByText('“Am I green?”')).toBeInTheDocument();
   });

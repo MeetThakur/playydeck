@@ -27,7 +27,7 @@ export function isValidFleetPlacement(
 
   // Check each ship matches fleet definition
   for (const def of BATTLESHIP_FLEET_DEF) {
-    const found = ships.find((s) => s.id === def.id && s.size === def.size);
+    const found = ships.find((s) => s.id === def.id && s.name === def.name && s.size === def.size);
     if (!found) {
       return { valid: false, reason: `Missing ship ${def.name} of size ${def.size}.` };
     }
@@ -52,45 +52,29 @@ export function isValidFleetPlacement(
   return { valid: true };
 }
 
-export function generateRandomFleet(gridSize = BATTLESHIP_GRID_SIZE): BattleshipShipPlacement[] {
-  const ships: BattleshipShipPlacement[] = [];
-  const occupied = new Set<string>();
-
-  for (const def of BATTLESHIP_FLEET_DEF) {
-    let placed = false;
-    let attempts = 0;
-
-    while (!placed && attempts < 500) {
-      attempts++;
-      const orientation: 'h' | 'v' = Math.random() < 0.5 ? 'h' : 'v';
-      const maxX = orientation === 'h' ? gridSize - def.size : gridSize - 1;
-      const maxY = orientation === 'v' ? gridSize - def.size : gridSize - 1;
-      const x = Math.floor(Math.random() * (maxX + 1));
-      const y = Math.floor(Math.random() * (maxY + 1));
-
-      const candidate: BattleshipShipPlacement = {
-        id: def.id,
-        name: def.name,
-        size: def.size,
-        x,
-        y,
-        orientation,
-      };
-
-      const cells = getShipCells(candidate);
-      const overlaps = cells.some((c) => occupied.has(`${c.x},${c.y}`));
-
-      if (!overlaps) {
-        for (const c of cells) {
-          occupied.add(`${c.x},${c.y}`);
-        }
-        ships.push(candidate);
-        placed = true;
+/** Every spot a ship of this size fits on the board. */
+export const PLACEMENTS: ReadonlyMap<number, readonly Pick<BattleshipShipPlacement, 'x' | 'y' | 'orientation'>[]> = new Map(
+  [...new Set(BATTLESHIP_FLEET_DEF.map((d) => d.size))].map((size) => {
+    const spots: Pick<BattleshipShipPlacement, 'x' | 'y' | 'orientation'>[] = [];
+    for (let a = 0; a <= BATTLESHIP_GRID_SIZE - size; a++) {
+      for (let b = 0; b < BATTLESHIP_GRID_SIZE; b++) {
+        spots.push({ x: a, y: b, orientation: 'h' }, { x: b, y: a, orientation: 'v' });
       }
     }
-  }
+    return [size, spots];
+  }),
+);
 
-  return ships;
+export function generateRandomFleet(rng: () => number = Math.random): BattleshipShipPlacement[] {
+  const occupied = new Set<string>();
+  return BATTLESHIP_FLEET_DEF.map((def) => {
+    const free = PLACEMENTS.get(def.size)!
+      .map((spot) => ({ id: def.id, name: def.name, size: def.size, ...spot }))
+      .filter((ship) => !getShipCells(ship).some((c) => occupied.has(`${c.x},${c.y}`)));
+    const ship = free[Math.min(free.length - 1, Math.floor(rng() * free.length))]!;
+    for (const c of getShipCells(ship)) occupied.add(`${c.x},${c.y}`);
+    return ship;
+  });
 }
 
 export function checkHit(

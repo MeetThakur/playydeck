@@ -58,11 +58,13 @@ export function snapshotForBarricade(
         barricadesRemaining: p.barricadesRemaining,
         wallsPlaced: p.wallsPlaced,
         movesCount: p.movesCount,
+        hammers: p.hammers,
         score: p.score,
       })),
       activeId: s.activeId,
       turnCount: s.turnCount,
       walls: s.walls.map((w) => ({ ...w })),
+      pickups: s.pickups.map((p) => ({ ...p })),
       winnerId: s.winnerId,
       settings: { ...s.settings },
       timer: s.timer

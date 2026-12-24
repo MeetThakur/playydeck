@@ -1,11 +1,14 @@
 import { Phase, type PlayerSnapshot, type RoomSnapshot } from '@whoami/shared';
 
 export const COLOR_HEX: Record<string, string> = {
-  coral: '#ff7a59',
-  sky: '#46b3f2',
-  lime: '#84cf55',
-  violet: '#9d7dff',
-  amber: '#ffc13b',
+  coral: '#ff6b4a',
+  sky: '#2fa8f5',
+  lime: '#7cc938',
+  violet: '#8b5cf6',
+  amber: '#ffb01f',
+  pink: '#ff6fb5',
+  teal: '#12b5a6',
+  slate: '#74819c',
 };
 export const colorHex = (c: string): string => COLOR_HEX[c] ?? '#cccccc';
 
@@ -101,9 +104,9 @@ export function roomFromUrl(search: string): string {
 }
 
 export const ANSWER_BG: Record<string, string> = {
-  YES: 'bg-lime text-[#12301c]',
-  NO: 'bg-coral text-white',
-  NOT_SURE: 'bg-amber text-[#241f3d]',
+  YES: 'bg-yes text-[#04210f]',
+  NO: 'bg-no text-white',
+  NOT_SURE: 'bg-maybe text-[#2a1f00]',
 };
 
 export const ANSWER_LABEL: Record<string, string> = {

@@ -1,5 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { motion } from 'motion/react';
+import { AlertCircle, UserRound, X } from 'lucide-react';
 import { useAuth } from '../../lib/authContext';
+import { SPRING } from '../../ui/controls';
+import { Sheet } from '../ui';
 
 export function AuthModal() {
   const { authModalOpen, setAuthModalOpen, signIn, signUp } = useAuth();
@@ -9,6 +13,7 @@ export function AuthModal() {
   const [displayName, setDisplayName] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const tabId = useId();
 
   if (!authModalOpen) return null;
 
@@ -21,12 +26,12 @@ export function AuthModal() {
       if (tab === 'signin') {
         const res = await signIn(username, password);
         if (!res.ok) {
-          setErrorMsg(res.error || 'Failed to sign in. Please check your credentials.');
+          setErrorMsg(res.error || 'Could not sign in. Check your username and password.');
         }
       } else {
         const res = await signUp(username, password, displayName || username);
         if (!res.ok) {
-          setErrorMsg(res.error || 'Failed to create account.');
+          setErrorMsg(res.error || 'Could not create your account.');
         }
       }
     } finally {
@@ -35,142 +40,121 @@ export function AuthModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-      <div className="card relative w-full max-w-md bg-surface p-6 shadow-2xl border-3 border-border">
-        {/* Close Button */}
+    <Sheet title={tab === 'signin' ? 'Sign in' : 'Create account'} onClose={() => setAuthModalOpen(false)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/.18)]">
+            <UserRound size={24} strokeWidth={2.5} />
+          </span>
+          <div>
+            <h2 className="font-display text-3xl leading-none">{tab === 'signin' ? 'Sign in' : 'Create account'}</h2>
+            <p className="mt-1 text-sm text-on-table-soft">Save custom decks and keep your friends list handy.</p>
+          </div>
+        </div>
         <button
           type="button"
-          className="absolute right-4 top-4 h-8 w-8 rounded-lg border-2 border-border text-ink hover:bg-surface-subtle flex items-center justify-center font-bold text-lg"
+          aria-label="Close"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-on-table-soft transition-colors hover:bg-tray-2 hover:text-on-table"
           onClick={() => setAuthModalOpen(false)}
         >
-          ✕
+          <X size={20} strokeWidth={2.6} />
         </button>
+      </div>
 
-        {/* Modal Header */}
-        <div className="text-center mb-6">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber border-2 border-border shadow-[0_2px_0_0_var(--color-shadow)] text-xl font-black mb-2">
-            👤
+      <div role="tablist" aria-label="Account action" className="mt-5 flex rounded-full bg-tray-2 p-1">
+        {([
+          ['signin', 'Sign in'],
+          ['signup', 'Create account'],
+        ] as const).map(([id, label]) => {
+          const on = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => {
+                setTab(id);
+                setErrorMsg(null);
+              }}
+              className={`relative min-h-10 flex-1 rounded-full px-3 text-sm font-bold transition-colors ${on ? 'text-on-accent' : 'text-on-table-soft hover:text-on-table'}`}
+            >
+              {on && <motion.span layoutId={`${tabId}-thumb`} transition={SPRING} className="absolute inset-0 rounded-full bg-accent shadow-[0_3px_8px_-3px_rgb(0_0_0/.5)]" />}
+              <span className="relative">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {errorMsg && (
+        <div role="alert" className="mt-4 flex items-start gap-2 rounded-2xl bg-no/15 px-3.5 py-2.5 text-sm font-bold text-on-table">
+          <AlertCircle size={18} className="mt-0.5 shrink-0 text-no" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+        <div>
+          <label htmlFor="auth-username" className="label">Username</label>
+          <div className="relative">
+            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-bold text-on-table-soft">@</span>
+            <input
+              id="auth-username"
+              type="text"
+              required
+              data-autofocus
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+              placeholder="your_username"
+              maxLength={20}
+              className="field pl-9"
+            />
           </div>
-          <h2 className="text-2xl font-black">
-            {tab === 'signin' ? 'Sign In' : 'Create Account'}
-          </h2>
-          <p className="mt-1 text-xs text-ink-soft">
-            Save custom word decks to the cloud and play with friends anywhere.
+          <p className="mt-1.5 text-sm text-on-table-soft">
+            {tab === 'signup' ? 'Letters, numbers and underscores (3–20 characters).' : 'Username and password only. No email needed.'}
           </p>
         </div>
 
-        {/* Tabs */}
-        <div className="flex rounded-xl border-2 border-border p-1 bg-surface-subtle mb-5">
-          <button
-            type="button"
-            className={`flex-1 py-1.5 rounded-lg text-xs font-black transition-all ${
-              tab === 'signin'
-                ? 'bg-ink text-paper shadow-[0_2px_0_0_var(--color-shadow)]'
-                : 'text-ink-soft hover:text-ink'
-            }`}
-            onClick={() => {
-              setTab('signin');
-              setErrorMsg(null);
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            className={`flex-1 py-1.5 rounded-lg text-xs font-black transition-all ${
-              tab === 'signup'
-                ? 'bg-ink text-paper shadow-[0_2px_0_0_var(--color-shadow)]'
-                : 'text-ink-soft hover:text-ink'
-            }`}
-            onClick={() => {
-              setTab('signup');
-              setErrorMsg(null);
-            }}
-          >
-            Create Account
-          </button>
-        </div>
-
-        {/* Error Alert */}
-        {errorMsg && (
-          <div className="mb-4 rounded-xl border-2 border-blush bg-blush/10 p-3 text-xs font-bold text-blush">
-            ⚠️ {errorMsg}
+        {tab === 'signup' && (
+          <div>
+            <label htmlFor="auth-display-name" className="label">Display name (optional)</label>
+            <input
+              id="auth-display-name"
+              type="text"
+              autoComplete="nickname"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="e.g. Alex"
+              maxLength={24}
+              className="field"
+            />
           </div>
         )}
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-          <div>
-            <label className="text-xs font-black uppercase tracking-wider text-ink-soft">
-              Username
-            </label>
-            <div className="relative mt-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono font-bold text-ink-soft">
-                @
-              </span>
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                placeholder="your_username"
-                maxLength={20}
-                className="field pl-7 w-full text-sm font-bold"
-              />
-            </div>
-            <p className="mt-1 text-[10px] text-ink-soft">
-              {tab === 'signup' ? 'Letters, numbers, underscores (3-20 chars).' : 'Enter your registered username.'}
-            </p>
-          </div>
+        <div>
+          <label htmlFor="auth-password" className="label">Password</label>
+          <input
+            id="auth-password"
+            type="password"
+            required
+            minLength={4}
+            autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="At least 4 characters"
+            className="field"
+          />
+        </div>
 
-          {tab === 'signup' && (
-            <div>
-              <label className="text-xs font-black uppercase tracking-wider text-ink-soft">
-                Display Name (Optional)
-              </label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="e.g. Alex"
-                maxLength={24}
-                className="field mt-1 w-full text-sm font-bold"
-              />
-            </div>
-          )}
+        <button type="submit" disabled={loading} className="btn-primary btn-lg mt-1 w-full">
+          {loading ? 'Please wait...' : tab === 'signin' ? 'Sign in' : 'Create account'}
+        </button>
+      </form>
 
-          <div>
-            <label className="text-xs font-black uppercase tracking-wider text-ink-soft">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={4}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="field mt-1 w-full text-sm font-bold"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary mt-2 py-3 text-sm font-black w-full"
-          >
-            {loading
-              ? 'Please wait…'
-              : tab === 'signin'
-                ? 'Sign In'
-                : 'Create Account & Play'}
-          </button>
-        </form>
-
-        <p className="mt-4 text-center text-xs text-ink-soft">
-          Playing as a guest? You can still join rooms with just a nickname!
-        </p>
-      </div>
-    </div>
+      <p className="mt-4 text-center text-sm text-on-table-soft">
+        Just playing tonight? You can join any room as a guest with a nickname.
+      </p>
+    </Sheet>
   );
 }

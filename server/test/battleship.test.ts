@@ -56,7 +56,7 @@ describe('Battleship Fleet Validation & Mechanics', () => {
 });
 
 describe('Battleship Engine Lifecycle (2-4 Players)', () => {
-  const ctx = { now: 1000 };
+  const ctx = { now: 1000, rng: () => 0 }; // a fixed rng, so p1 fires first
 
   it('supports 2-4 players, placement phase, firing, and win condition', () => {
     let state = createBattleshipRoom({

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Cloud, Download, FileUp, X } from 'lucide-react';
 import { MAX_ITEM_LENGTH, MAX_LIST_ITEMS, MAX_LIST_NAME_LENGTH, MAX_LIST_PAYLOAD_CHARS, MIN_LIST_ITEMS, analyzeItems, validateItems } from '@whoami/shared';
 import { download, parseImport, readFileText, slug, toJson, toText } from '../lib/listIO';
 import { type SavedList, type SavedListStore } from '../lib/savedLists';
@@ -62,10 +63,10 @@ export function ListEditor({ store, playerCount, initial, onUse, onSaved, onClos
     const res = await saveCloudList(name.trim(), analysis.items);
     setSavingCloud(false);
     if (res.ok) {
-      setNotice({ kind: 'ok', text: `Saved “${name.trim()}” to your Supabase Cloud account!` });
+      setNotice({ kind: 'ok', text: `Saved “${name.trim()}” to your cloud account.` });
       onSaved?.();
     } else {
-      setNotice({ kind: 'error', text: res.error || 'Failed to save to cloud' });
+      setNotice({ kind: 'error', text: res.error || 'Could not save to the cloud.' });
     }
   };
 
@@ -83,12 +84,13 @@ export function ListEditor({ store, playerCount, initial, onUse, onSaved, onClos
   const label = name.trim() || 'my-list';
 
   return (
-    <section className="card flex flex-col gap-3" aria-label="List editor">
+    <section className="flex flex-col gap-4" aria-label="List editor">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-lg font-extrabold">{initial ? 'Edit list' : 'Custom list'}</h3>
+        <h3 className="font-display text-2xl leading-none sm:text-3xl">{initial ? 'Edit list' : 'Custom list'}</h3>
         {onClose && (
-          <button type="button" className="btn-secondary !min-h-9 !px-3" onClick={onClose}>
-            Close
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            <X size={18} strokeWidth={2.8} />
+            <span>Close</span>
           </button>
         )}
       </div>
@@ -97,46 +99,49 @@ export function ListEditor({ store, playerCount, initial, onUse, onSaved, onClos
         <label className="label" htmlFor="list-name">
           List name
         </label>
-        <input id="list-name" className="field" value={name} maxLength={MAX_LIST_NAME_LENGTH} placeholder="e.g. Office legends" onChange={(e) => setName(e.target.value)} />
+        <input
+          id="list-name"
+          className="field"
+          value={name}
+          maxLength={MAX_LIST_NAME_LENGTH}
+          placeholder="e.g. Office legends"
+          onChange={(e) => setName(e.target.value)}
+        />
       </div>
 
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-1">
-          <div className="flex items-center gap-1.5">
-            <label className="label !mb-0" htmlFor="list-items">
-              Items, one per line
-            </label>
-            <span className="text-xs text-ink-soft">(or comma-separated)</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="label !mb-0" htmlFor="list-items">
+            Items, one per line
+          </label>
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              className="font-bold text-violet transition hover:underline"
+              className="btn-ghost !min-h-8 !px-2.5 text-sm text-on-table-soft hover:text-on-table"
               onClick={() => setText(analysis.items.join(', '))}
             >
-              Format commas
+              Commas
             </button>
-            <span className="text-ink-soft">·</span>
             <button
               type="button"
-              className="font-bold text-violet transition hover:underline"
+              className="btn-ghost !min-h-8 !px-2.5 text-sm text-on-table-soft hover:text-on-table"
               onClick={() => setText(analysis.items.join('\n'))}
             >
-              Format lines
+              One per line
             </button>
           </div>
         </div>
         <textarea
           id="list-items"
-          className="field mt-1.5 min-h-40 font-mono text-sm"
+          className="field mt-2 min-h-36 text-[15px] leading-relaxed"
           value={text}
           spellCheck={false}
-          placeholder={'Pikachu, Shrek, Taylor Swift, Einstein, Batman...'}
+          placeholder="Pikachu, Shrek, Taylor Swift, Einstein, Batman..."
           onChange={(e) => setText(e.target.value)}
         />
-        <p className="mt-1 text-sm" role="status" data-testid="list-count">
-          <strong className={valid ? 'text-ink' : 'text-coral'}>{analysis.items.length} valid item{analysis.items.length === 1 ? '' : 's'}</strong>
-          <span className="text-ink-soft">
+        <p className="mt-2 text-sm" role="status" data-testid="list-count">
+          <strong className={valid ? 'text-on-table' : 'text-no'}>{analysis.items.length} valid item{analysis.items.length === 1 ? '' : 's'}</strong>
+          <span className="text-on-table-soft">
             {' '}
             (need {Math.max(MIN_LIST_ITEMS, playerCount)}–{MAX_LIST_ITEMS}
             {analysis.duplicates > 0 && `, ${analysis.duplicates} duplicate${analysis.duplicates === 1 ? '' : 's'} ignored`}
@@ -144,19 +149,24 @@ export function ListEditor({ store, playerCount, initial, onUse, onSaved, onClos
           </span>
         </p>
         {problems.map((p) => (
-          <p key={p} role="alert" className="mt-1 rounded-lg border-2 border-ink bg-blush px-2 py-1 text-sm font-bold">
+          <p key={p} role="alert" className="mt-2 rounded-2xl bg-no/15 px-3.5 py-2.5 text-sm font-bold text-on-table">
             {p}
           </p>
         ))}
       </div>
 
       {analysis.items.length > 0 && analysis.items.length <= 60 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Items">
+        <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto" aria-label="Items">
           {analysis.items.map((item) => (
-            <li key={item} className="flex items-center gap-1 rounded-full border-2 border-ink bg-paper py-0.5 pl-3 pr-1 text-sm font-bold">
+            <li key={item} className="inline-flex items-center gap-1 rounded-full bg-tray-2 py-1 pl-3 pr-1 text-sm font-semibold text-on-table">
               <span className="max-w-48 truncate">{item}</span>
-              <button type="button" aria-label={`Remove ${item}`} className="rounded-full px-1.5 leading-none hover:bg-blush" onClick={() => removeItem(item)}>
-                ×
+              <button
+                type="button"
+                aria-label={`Remove ${item}`}
+                className="grid size-6 place-items-center rounded-full text-on-table-soft transition-colors hover:bg-no hover:text-white"
+                onClick={() => removeItem(item)}
+              >
+                <X size={14} strokeWidth={2.8} />
               </button>
             </li>
           ))}
@@ -164,7 +174,10 @@ export function ListEditor({ store, playerCount, initial, onUse, onSaved, onClos
       )}
 
       {notice && (
-        <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`rounded-lg border-2 border-ink px-2 py-1 text-sm font-bold ${notice.kind === 'error' ? 'bg-blush' : 'bg-lime/60'}`}>
+        <p
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          className={`rounded-2xl px-3.5 py-2.5 text-sm font-bold ${notice.kind === 'error' ? 'bg-no/15 text-on-table' : 'bg-yes/20 text-on-table'}`}
+        >
           {notice.text}
         </p>
       )}
@@ -182,40 +195,64 @@ export function ListEditor({ store, playerCount, initial, onUse, onSaved, onClos
           user ? (
             <button
               type="button"
-              className="btn-accent flex items-center gap-1.5"
+              className="btn-secondary"
               disabled={savingCloud || !name.trim() || analysis.items.length === 0}
               onClick={handleSaveToCloud}
             >
-              <span>☁️</span>
+              <Cloud size={18} strokeWidth={2.4} />
               <span>{savingCloud ? 'Saving...' : 'Save to Cloud'}</span>
             </button>
           ) : (
             <button
               type="button"
-              className="btn-secondary flex items-center gap-1.5 text-xs text-ink-soft hover:text-ink"
+              className="btn-ghost text-on-table-soft hover:text-on-table"
               onClick={() => setAuthModalOpen(true)}
               title="Sign in to sync your custom decks across devices"
             >
-              <span>☁️</span>
+              <Cloud size={18} strokeWidth={2.4} />
               <span>Log in to sync</span>
             </button>
           )
         )}
-        <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()}>
-          Import file
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()}>
+          <FileUp size={18} strokeWidth={2.4} />
+          <span>Import file</span>
         </button>
-        <input ref={fileRef} type="file" accept=".json,.txt,text/plain,application/json" className="sr-only" aria-label="Import list file" onChange={(e) => void importFile(e.target.files?.[0])} />
-        <button type="button" className="btn-secondary" disabled={analysis.items.length === 0} onClick={() => download(`${slug(label)}.json`, toJson(label, analysis.items), 'application/json')}>
-          Export JSON
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,.txt,text/plain,application/json"
+          className="sr-only"
+          aria-label="Import list file"
+          onChange={(e) => void importFile(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={analysis.items.length === 0}
+          onClick={() => download(`${slug(label)}.json`, toJson(label, analysis.items), 'application/json')}
+        >
+          <Download size={18} strokeWidth={2.4} />
+          <span>Export JSON</span>
         </button>
-        <button type="button" className="btn-secondary" disabled={analysis.items.length === 0} onClick={() => download(`${slug(label)}.txt`, toText(analysis.items), 'text/plain')}>
-          Export text
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={analysis.items.length === 0}
+          onClick={() => download(`${slug(label)}.txt`, toText(analysis.items), 'text/plain')}
+        >
+          <Download size={18} strokeWidth={2.4} />
+          <span>Export text</span>
         </button>
       </div>
-      <p className="text-xs text-ink-soft">
+
+      <p className="text-sm text-on-table-soft">
         {user
-          ? '☁️ Cloud decks sync across any browser or device you log into. Local lists stay only in this browser.'
-          : "Saved lists live in this browser only. They don't sync to other devices without an account. Log in or create an account to save decks to the Cloud."}
+          ? 'Cloud decks sync everywhere you sign in. Local lists stay in this browser.'
+          : "Saved lists live in this browser only. They don't sync to other devices without an account."}
       </p>
     </section>
   );

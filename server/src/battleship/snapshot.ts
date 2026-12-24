@@ -1,5 +1,6 @@
 import {
   BATTLESHIP_GRID_SIZE,
+  BATTLESHIP_SPECIALS,
   BattleshipPhase,
   DEFAULT_SETTINGS,
   type RoomSnapshot,
@@ -12,6 +13,8 @@ export function snapshotForBattleship(
   now: number = Date.now(),
 ): RoomSnapshot {
   const over = s.phase === BattleshipPhase.GAME_OVER;
+  const me = s.players.find((p) => p.id === viewerId);
+  const armed = s.settings.specials && s.phase !== BattleshipPhase.LOBBY;
 
   return {
     code: s.code,
@@ -48,8 +51,8 @@ export function snapshotForBattleship(
       phase: s.phase,
       gridSize: BATTLESHIP_GRID_SIZE,
       players: s.players.map((p) => {
-        const isSelf = p.id === viewerId;
-        const showShips = isSelf || over;
+        // A wreck is public; anything still afloat is only for its owner until the game ends.
+        const visible = p.id === viewerId || over ? p.ships : p.ships.filter((ship) => p.sunkShips.includes(ship.name));
         return {
           id: p.id,
           name: p.name,
@@ -62,12 +65,15 @@ export function snapshotForBattleship(
           score: p.score,
           shipsRemaining: p.ships.length - p.sunkShips.length,
           sunkShips: [...p.sunkShips],
-          ships: showShips ? p.ships.map((ship) => ({ ...ship })) : undefined,
+          ships: visible.map((ship) => ({ ...ship })),
           shotsReceived: p.shotsReceived.map((shot) => ({ ...shot })),
         };
       }),
       activeId: s.activeId,
       turnCount: s.turnCount,
+      lastVolley: s.lastVolley ? structuredClone(s.lastVolley) : null,
+      yourSpecials: me && armed ? BATTLESHIP_SPECIALS.map(({ kind }) => ({ kind, state: me.specials[kind] })) : [],
+      spotted: (me?.spotted ?? []).map((c) => ({ ...c })),
       winnerId: s.winnerId,
       settings: { ...s.settings },
       lastShot: s.lastShot ? { ...s.lastShot } : null,

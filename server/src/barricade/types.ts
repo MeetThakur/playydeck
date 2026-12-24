@@ -1,5 +1,6 @@
 import type {
   BarricadePhase,
+  BarricadePickup,
   BarricadeSettings,
   BarricadeSettingsPatch,
   Position,
@@ -19,6 +20,7 @@ export interface BarricadePlayerInternal {
   barricadesRemaining: number;
   wallsPlaced: number;
   movesCount: number;
+  hammers: number;
   score: number;
 }
 
@@ -38,6 +40,7 @@ export interface BarricadeGameState {
   activeId: string | null;
   turnCount: number;
   walls: Wall[];
+  pickups: BarricadePickup[];
   winnerId: string | null;
   timer: BarricadeTimerState | null;
   seen: string[];
@@ -47,6 +50,7 @@ export interface BarricadeGameState {
 
 export interface BarricadeCtx {
   now: number;
+  rng?: () => number;
   timerScale?: number;
 }
 
@@ -54,6 +58,8 @@ export type BarricadeGameEvent =
   | { type: 'game_started'; activeId: string }
   | { type: 'barricade_moved'; playerId: string; to: Position }
   | { type: 'barricade_wall_placed'; playerId: string; wall: Wall }
+  | { type: 'barricade_pickup'; playerId: string; pickup: BarricadePickup }
+  | { type: 'barricade_wall_smashed'; playerId: string; wall: Wall }
   | { type: 'barricade_turn_changed'; activeId: string; turnCount: number }
   | { type: 'barricade_game_over'; winnerId: string }
   | { type: 'player_disconnected'; playerId: string }

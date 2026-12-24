@@ -1,230 +1,161 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { MAX_NAME_LENGTH, type GameType } from '@whoami/shared';
+import { ConnectionBanner, Spinner } from '../components/ui';
 import { storedName } from '../lib/gameClient';
+import { play } from '../lib/sound';
 import { useGame } from '../lib/store';
 import { normalizeRoomCode, roomFromUrl } from '../lib/view';
-import { Spinner } from '../components/ui';
+import { BOUNCE } from '../ui/controls';
+import { GAMES, gameInfo, seatsText } from '../ui/Lobby';
+import { Scene } from '../ui/Scene';
+import { GAME_NAMES, TopBar } from '../ui/Stage';
 
-const GAMES: {
-  id: GameType;
-  name: string;
-  players: string;
-  pitch: string;
-  howTo: string;
-  selected: string;
-}[] = [
-  {
-    id: 'battleship',
-    name: 'Battleship',
-    players: '2–4 players',
-    pitch: 'Hide your fleet, sink your rivals.',
-    howTo: 'Place 5 warships in secret, then fire at any rival’s radar. Last fleet afloat wins.',
-    selected: 'border-sky bg-sky/15 ring-2 ring-sky/50',
-  },
-  {
-    id: 'barricade',
-    name: 'Barricade',
-    players: '2–4 players',
-    pitch: 'Race to the crown, block rivals with walls.',
-    howTo: 'Step or jump toward the center crown and drop 2-unit walls to slow rivals. First to the crown wins.',
-    selected: 'border-amber bg-amber/15 ring-2 ring-amber/50',
-  },
-  {
-    id: 'blindspot',
-    name: 'Blindspot',
-    players: '2–5 players',
-    pitch: 'Everyone sees who you are but you.',
-    howTo: 'Ask one Yes / No question or make one guess per turn. First to crack their identity scores most.',
-    selected: 'border-coral bg-coral/15 ring-2 ring-coral/50',
-  },
-  {
-    id: 'storychain',
-    name: 'Storychain',
-    players: '2–8 players',
-    pitch: 'Pass the tale, twist the plot one line at a time.',
-    howTo: 'Take turns writing a sentence to continue the story. Read the full manuscript and react at the end!',
-    selected: 'border-violet bg-violet/15 ring-2 ring-violet/50',
-  },
-];
+const LAST = 'playdeck.lastGame';
+const lastGame = (): GameType => {
+  try {
+    const g = localStorage.getItem(LAST) as GameType | null;
+    return GAMES.some((x) => x.id === g) ? g! : 'dibs';
+  } catch {
+    return 'dibs';
+  }
+};
 
 export function Home() {
   const { state, client } = useGame();
   const invite = roomFromUrl(window.location.search);
   const [name, setName] = useState(storedName);
   const [code, setCode] = useState(invite);
-  const [selectedGame, setSelectedGame] = useState<GameType>('battleship');
+  const [game, setGame] = useState<GameType>(lastGame);
+  const [nudge, setNudge] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
   const waking = !state.everConnected;
-  // A cold start takes up to a minute; past that something is probably wrong, so say so instead of spinning forever.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    if (!waking) {
-      setSlow(false);
-      return;
-    }
+    if (!waking) return setSlow(false);
     const t = setTimeout(() => setSlow(true), 45_000);
     return () => clearTimeout(t);
   }, [waking]);
+
   const trimmed = name.trim();
-  const canCreate = !waking && !state.pending && trimmed.length > 0;
-  const canJoin = canCreate && code.length >= 4;
-  const game = GAMES.find((g) => g.id === selectedGame)!;
+  const ready = !waking && !state.pending;
+  const pick = (g: GameType) => {
+    if (g === game) return;
+    play('pop');
+    setGame(g);
+    try {
+      localStorage.setItem(LAST, g);
+    } catch {
+      /* private mode */
+    }
+  };
+  /** Rather than a dead button, point at what's missing. */
+  const withName = (go: () => void) => {
+    if (trimmed) return go();
+    setNudge(true);
+    nameRef.current?.focus();
+    play('wrong');
+  };
 
-  const createButton = (
-    <button
-      type="button"
-      className={`${invite ? 'btn-secondary' : 'btn-primary'} w-full py-3 text-base`}
-      disabled={!canCreate}
-      onClick={() => client.createRoom(trimmed, selectedGame)}
-    >
-      {state.pending ? 'Creating room…' : 'Create a room'}
-    </button>
+  const nameField = (
+    <div className="min-w-0 flex-1">
+      <label className="label" htmlFor="name">Your name</label>
+      <motion.input
+        id="name" ref={nameRef} className="field" value={name} maxLength={MAX_NAME_LENGTH} autoComplete="nickname" placeholder="What do they call you?"
+        animate={nudge ? { x: [0, -9, 8, -6, 4, 0] } : { x: 0 }} transition={{ duration: 0.35 }} onAnimationComplete={() => setNudge(false)}
+        onChange={(e) => { setName(e.target.value); client.clearFormError(); }}
+      />
+    </div>
   );
-
-  const joinForm = (
-    <form
-      className="flex gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (canJoin) client.joinRoom(code, trimmed);
-      }}
-    >
-      <div className="min-w-0 flex-1">
-        <label className="sr-only" htmlFor="code">
-          Room code
-        </label>
-        <input
-          id="code"
-          className="field text-center font-mono text-lg font-black uppercase tracking-[0.3em]"
-          placeholder="CODE"
-          value={code}
-          inputMode="text"
-          autoCapitalize="characters"
-          autoComplete="off"
-          aria-label="Room code"
-          onChange={(e) => {
-            setCode(normalizeRoomCode(e.target.value));
-            client.clearFormError();
-          }}
-        />
-      </div>
-      <button type="submit" className={`${invite ? 'btn-primary' : 'btn-secondary'} px-6`} disabled={!canJoin}>
-        Join
-      </button>
-    </form>
+  const codeField = (
+    <div className="min-w-0 flex-1">
+      <label className="label" htmlFor="code">Room code</label>
+      <input
+        id="code" className="field text-center font-display !text-xl uppercase tracking-[0.18em]" placeholder="ABCDE" value={code} autoCapitalize="characters" autoComplete="off" spellCheck={false}
+        onChange={(e) => { setCode(normalizeRoomCode(e.target.value)); client.clearFormError(); }}
+      />
+    </div>
   );
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 pb-16 pt-8 sm:pt-12">
-      <header className="text-center">
-        <h1 className="text-5xl font-black tracking-tight sm:text-6xl">
-          PLAY<span className="text-coral">DECK</span>
-        </h1>
-        <p className="mx-auto mt-3 max-w-md font-medium text-ink-soft">
-          Pick a game, make a private room, send the link to your friends. No accounts, no setup.
-        </p>
-      </header>
+    <div data-table={game} className="cloth flex min-h-dvh flex-col text-on-table">
+      <ConnectionBanner />
+      <TopBar />
+      <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-x-8 gap-y-4 px-4 pb-6 sm:px-8 lg:grid-cols-[1.05fr_1fr]">
+        <section aria-label="Games" className="order-2 lg:order-1">
+          {invite ? (
+            <>
+              <h1 className="text-6xl sm:text-7xl">You’re invited</h1>
+              <p className="mt-3 max-w-md text-lg text-on-table-soft">Your friends are waiting in room <strong className="text-on-table">{invite}</strong>. Pick a name and take a seat.</p>
+            </>
+          ) : (
+            <>
+              <h1 className="sr-only">Playdeck: games to play with friends</h1>
+              <div role="radiogroup" aria-label="Pick a game" className="flex flex-col items-start max-lg:items-center">
+                {GAMES.map((g) => {
+                  const on = g.id === game;
+                  return (
+                    <button key={g.id} type="button" role="radio" aria-checked={on} onClick={() => pick(g.id)} className="group rounded-3xl px-2 text-left max-lg:text-center">
+                      <motion.span
+                        className={`block font-display leading-[1.02] transition-[opacity,font-size] duration-300 ease-out-expo ${on ? 'text-[clamp(3.2rem,8vw,5.75rem)]' : 'text-[clamp(1.7rem,4vw,2.6rem)] opacity-55 group-hover:opacity-100'}`}
+                        layout="position" transition={BOUNCE}
+                      >
+                        {GAME_NAMES[g.id]}
+                      </motion.span>
+                    </button>
+                  );
+                })}
+              </div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p key={game} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="mt-3 px-2 text-lg max-lg:text-center" data-testid="how-to">
+                  {gameInfo(game).pitch} <span className="text-on-table-soft">{seatsText(game)}.</span>
+                </motion.p>
+              </AnimatePresence>
+            </>
+          )}
+        </section>
 
-      {waking && (
-        <div role="status" className="card flex items-start gap-3 border-amber bg-amber/15 text-ink">
-          <Spinner className="mt-1" />
-          <div>
-            <p className="font-extrabold">Waking up the server…</p>
-            <p className="mt-0.5 text-xs text-ink-soft">
-              Hosting sleeps when inactive to save energy. First connection can take up to a minute.
-            </p>
-            {slow && (
-              <p className="mt-1.5 text-xs font-bold text-ink">
-                Taking longer than usual. Try reloading in a minute; if it keeps happening the game server may be down.
-              </p>
-            )}
-          </div>
+        <div className="order-1 mx-auto w-[min(58vw,30vh)] lg:order-2 lg:w-[min(100%,54vh)]">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div key={game} initial={{ opacity: 0, scale: 0.6, rotate: -14 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.7, rotate: 12, transition: { duration: 0.14 } }} transition={BOUNCE}>
+              <Scene game={game} />
+            </motion.div>
+          </AnimatePresence>
         </div>
-      )}
+      </main>
 
-      <section className="card flex flex-col gap-5 p-5 sm:p-7" aria-label="Start playing">
-        <div>
-          <label className="label" htmlFor="name">
-            Your name
-          </label>
-          <div className="relative flex items-center">
-            <input
-              id="name"
-              className="field pl-3.5 pr-14 text-base font-bold"
-              value={name}
-              maxLength={MAX_NAME_LENGTH}
-              autoComplete="nickname"
-              placeholder="Enter your nickname (e.g. Maya)"
-              onChange={(e) => {
-                setName(e.target.value);
-                client.clearFormError();
-              }}
-            />
-            {trimmed.length > 0 && (
-              <span className="absolute right-3.5 text-xs font-black text-ink-soft opacity-60">
-                {trimmed.length}/{MAX_NAME_LENGTH}
-              </span>
+      <section aria-label="Start playing" className="sticky bottom-0 z-20 rounded-t-[32px] bg-tray px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-[0_-14px_40px_-18px_rgb(0_0_0/.5)] sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3">
+          {waking ? (
+            <p role="status" className="flex items-center gap-3 font-semibold"><Spinner /> <span>Waking up the server. The first visit can take a minute.{slow && ' This is taking longer than usual; try reloading in a moment.'}</span></p>
+          ) : (
+            <p role="status" className="sr-only">Server ready</p>
+          )}
+          <form
+            className="flex flex-col gap-3 lg:flex-row lg:items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!ready) return;
+              if (invite || code.length >= 4) withName(() => client.joinRoom(code, trimmed));
+              else withName(() => client.createRoom(trimmed, game));
+            }}
+          >
+            {nameField}
+            {!invite && (
+              <button type="button" className="btn-primary btn-lg lg:!min-h-12" disabled={!ready} onClick={() => withName(() => client.createRoom(trimmed, game))}>
+                {state.pending ? 'Setting the table' : 'Create a room'}
+              </button>
             )}
-          </div>
-        </div>
-
-        {!invite && (
-          <div>
-            <p className="label">Choose a game to host</p>
-            <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Game">
-              {GAMES.map((g) => {
-                const on = g.id === selectedGame;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => setSelectedGame(g.id)}
-                    className={`flex flex-col gap-1 rounded-xl border-2 p-3 text-left transition-all ${
-                      on
-                        ? `${g.selected} shadow-[0_3px_0_0_var(--color-shadow)]`
-                        : 'border-border/40 bg-surface-subtle hover:border-border hover:bg-surface'
-                    }`}
-                  >
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="font-black">{g.name}</span>
-                      <span className="text-[11px] font-bold text-ink-soft">{g.players}</span>
-                    </span>
-                    <span className="text-xs leading-snug text-ink-soft">{g.pitch}</span>
-                  </button>
-                );
-              })}
+            {!invite && <span aria-hidden="true" className="hidden self-stretch border-l-2 border-line lg:mx-3 lg:block" />}
+            <div className={`flex items-end gap-2 ${invite ? '' : 'lg:w-80'}`}>
+              {codeField}
+              <button type="submit" className={invite ? 'btn-primary' : 'btn-secondary'} disabled={!ready || code.length < 4}>Join</button>
             </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-ink-soft" data-testid="how-to">
-              <span className="font-black text-ink">How {game.name} works: </span>
-              {game.howTo}
-            </p>
-          </div>
-        )}
-
-        <div className={`grid gap-3 ${invite ? '' : 'sm:grid-cols-2'}`}>
-          {invite ? joinForm : createButton}
-          {invite ? createButton : joinForm}
+            {invite && <a href="/" className="btn-ghost">Start my own room</a>}
+          </form>
+          {state.formError && <p role="alert" className="font-bold text-no">{state.formError}</p>}
         </div>
-
-        {invite && (
-          <p className="text-center text-xs font-bold text-ink-soft">
-            You were invited to room <span className="font-mono font-black text-coral">{invite}</span>. Enter your name and click Join.
-          </p>
-        )}
-
-        {state.formError && (
-          <p role="alert" className="rounded-xl border-2 border-rose-500 bg-rose-500/15 p-3 text-xs font-black text-rose-600 dark:text-rose-400">
-            {state.formError}
-          </p>
-        )}
-
-        {!waking && (
-          <p role="status" className="text-center text-[11px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            ● Server ready
-          </p>
-        )}
       </section>
-    </main>
+    </div>
   );
 }

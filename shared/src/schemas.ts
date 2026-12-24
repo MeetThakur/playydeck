@@ -4,9 +4,12 @@ import {
   BARRICADE_GRID_SIZE,
   BARRICADE_GRID_SIZE_OPTIONS,
   BARRICADE_TURN_TIMEOUT_OPTIONS,
-  BARRICADE_WALL_OPTIONS,
+  BARRICADE_PICKUP_KINDS,
   BATTLESHIP_GRID_SIZE,
   BATTLESHIP_TURN_TIMEOUT_OPTIONS,
+  DIBS_FOODS,
+  DIBS_LINES,
+  EMOTES,
   MAX_GUESS_LENGTH,
   MAX_ITEM_LENGTH,
   MAX_LIST_NAME_LENGTH,
@@ -24,6 +27,8 @@ import {
   Answer,
   BarricadePhase,
   BattleshipPhase,
+  DibsPhase,
+  DibsResult,
   GameType,
   Phase,
   RoundEndReason,
@@ -46,11 +51,14 @@ export const GameTypeSchema = z.enum(values(GameType)).default('blindspot');
 export const BarricadePhaseSchema = z.enum(values(BarricadePhase));
 export const BattleshipPhaseSchema = z.enum(values(BattleshipPhase));
 export const StorychainPhaseSchema = z.enum(values(StorychainPhase));
+export const DibsPhaseSchema = z.enum(values(DibsPhase));
+export const DibsResultSchema = z.enum(values(DibsResult));
 export const AnyPhaseSchema = z.union([
   PhaseSchema,
   BarricadePhaseSchema,
   BattleshipPhaseSchema,
   StorychainPhaseSchema,
+  DibsPhaseSchema,
 ]);
 
 const literalUnion = <T extends readonly (number | null)[]>(opts: T) =>
@@ -81,6 +89,7 @@ export const BarricadeSettingsSchema = z.object({
   gridSize: literalUnion(BARRICADE_GRID_SIZE_OPTIONS).default(11),
   barricadesPerPlayer: z.number().int().min(5).max(10),
   turnTimeoutSec: literalUnion(BARRICADE_TURN_TIMEOUT_OPTIONS),
+  powerTiles: z.boolean(),
 });
 export type BarricadeSettings = z.infer<typeof BarricadeSettingsSchema>;
 // The patch must not inherit `.default()`s: zod 4 applies them inside `.partial()`, which silently resets omitted fields.
@@ -89,6 +98,7 @@ export const BarricadeSettingsPatchSchema = z
     gridSize: literalUnion(BARRICADE_GRID_SIZE_OPTIONS),
     barricadesPerPlayer: z.number().int().min(5).max(10),
     turnTimeoutSec: literalUnion(BARRICADE_TURN_TIMEOUT_OPTIONS),
+    powerTiles: z.boolean(),
   })
   .partial()
   .strict();
@@ -98,6 +108,7 @@ export const DEFAULT_BARRICADE_SETTINGS: BarricadeSettings = {
   gridSize: 11,
   barricadesPerPlayer: 6,
   turnTimeoutSec: 30,
+  powerTiles: true,
 };
 
 export const PositionSchema = z.object({
@@ -114,6 +125,14 @@ export const WallSchema = z.object({
 });
 export type Wall = z.infer<typeof WallSchema>;
 
+export const BarricadePickupSchema = z.object({
+  id: z.string(),
+  kind: z.enum(BARRICADE_PICKUP_KINDS),
+  x: z.number().int(),
+  y: z.number().int(),
+});
+export type BarricadePickup = z.infer<typeof BarricadePickupSchema>;
+
 export const BarricadePlayerSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -126,6 +145,8 @@ export const BarricadePlayerSchema = z.object({
   barricadesRemaining: z.number().int(),
   wallsPlaced: z.number().int(),
   movesCount: z.number().int(),
+  /** Hammers held: each breaks one wall by walking through it. */
+  hammers: z.number().int(),
   score: z.number().int().default(0),
 });
 export type BarricadePlayer = z.infer<typeof BarricadePlayerSchema>;
@@ -138,6 +159,7 @@ export const BarricadeSnapshotSchema = z.object({
   activeId: z.string().nullable(),
   turnCount: z.number().int(),
   walls: z.array(WallSchema),
+  pickups: z.array(BarricadePickupSchema),
   winnerId: z.string().nullable(),
   settings: BarricadeSettingsSchema,
   timer: z
@@ -172,12 +194,14 @@ export type BattleshipShot = z.infer<typeof BattleshipShotSchema>;
 export const BattleshipSettingsSchema = z.object({
   turnTimeoutSec: literalUnion(BATTLESHIP_TURN_TIMEOUT_OPTIONS).default(30),
   extraShotOnHit: z.boolean().default(false),
+  specials: z.boolean().default(true),
 });
 export type BattleshipSettings = z.infer<typeof BattleshipSettingsSchema>;
 
 export const DEFAULT_BATTLESHIP_SETTINGS: BattleshipSettings = {
   turnTimeoutSec: 30,
   extraShotOnHit: false,
+  specials: true,
 };
 
 // No `.default()`s here: zod 4 applies them inside `.partial()`, so toggling one setting would reset the others.
@@ -185,9 +209,26 @@ export const BattleshipSettingsPatchSchema = z
   .object({
     turnTimeoutSec: literalUnion(BATTLESHIP_TURN_TIMEOUT_OPTIONS),
     extraShotOnHit: z.boolean(),
+    specials: z.boolean(),
   })
   .partial();
 export type BattleshipSettingsPatch = z.infer<typeof BattleshipSettingsPatchSchema>;
+
+export const BattleshipSpecialKindSchema = z.enum(['scout', 'barrage', 'torpedo']);
+export type BattleshipSpecialKind = z.infer<typeof BattleshipSpecialKindSchema>;
+
+/** Everything one turn did, so clients can play it back as a single volley. */
+export const BattleshipVolleySchema = z.object({
+  turn: z.number().int(),
+  weapon: z.enum(['shot', 'scout', 'barrage', 'torpedo']),
+  attackerId: z.string(),
+  targetId: z.string(),
+  /** In firing order. Scouting never says what it found here: only the attacker's `spotted` does. */
+  cells: z.array(z.object({ x: z.number().int(), y: z.number().int(), result: z.enum(['hit', 'miss', 'scouted']) })),
+  axis: z.enum(['h', 'v']).nullable(),
+  sunk: z.array(z.string()),
+});
+export type BattleshipVolley = z.infer<typeof BattleshipVolleySchema>;
 
 export const BattleshipPlayerSnapshotSchema = z.object({
   id: z.string(),
@@ -217,6 +258,11 @@ export const BattleshipSnapshotSchema = z.object({
   winnerId: z.string().nullable(),
   settings: BattleshipSettingsSchema,
   lastShot: BattleshipShotSchema.nullable().optional(),
+  lastVolley: BattleshipVolleySchema.nullable(),
+  /** The viewer's own special weapons. */
+  yourSpecials: z.array(z.object({ kind: BattleshipSpecialKindSchema, state: z.enum(['ready', 'used', 'lost']) })),
+  /** What the viewer's scout planes saw. */
+  spotted: z.array(z.object({ targetId: z.string(), x: z.number().int(), y: z.number().int(), ship: z.boolean() })),
   timer: z
     .object({ deadline: z.number().nullable(), paused: z.boolean() })
     .nullable(),
@@ -230,6 +276,8 @@ export const StorychainSettingsSchema = z.object({
   roundsPerPlayer: z.union([z.literal(2), z.literal(3), z.literal(5)]).default(3),
   turnTimeoutSec: literalUnion(STORYCHAIN_TURN_TIMEOUT_OPTIONS).default(60),
   prompt: z.string().max(STORYCHAIN_MAX_PROMPT_LENGTH).default(''),
+  /** Each line hides a secret word; afterwards everyone hunts for them. */
+  smuggle: z.boolean().default(true),
 });
 export type StorychainSettings = z.infer<typeof StorychainSettingsSchema>;
 
@@ -239,6 +287,7 @@ export const StorychainSettingsPatchSchema = z
     roundsPerPlayer: z.union([z.literal(2), z.literal(3), z.literal(5)]),
     turnTimeoutSec: literalUnion(STORYCHAIN_TURN_TIMEOUT_OPTIONS),
     prompt: z.string().max(STORYCHAIN_MAX_PROMPT_LENGTH),
+    smuggle: z.boolean(),
   })
   .partial()
   .strict();
@@ -249,6 +298,7 @@ export const DEFAULT_STORYCHAIN_SETTINGS: StorychainSettings = {
   roundsPerPlayer: 3,
   turnTimeoutSec: 60,
   prompt: '',
+  smuggle: true,
 };
 
 export const StorychainSentenceSchema = z.object({
@@ -260,6 +310,9 @@ export const StorychainSentenceSchema = z.object({
   text: z.string(),
   timestamp: z.number(),
   reactions: z.record(z.string(), z.array(z.string())).default({}),
+  /** Only present in REVEAL: the smuggled word and who caught it. */
+  smuggled: z.string().nullable().optional(),
+  spottedBy: z.array(z.string()).optional(),
 });
 export type StorychainSentence = z.infer<typeof StorychainSentenceSchema>;
 
@@ -278,11 +331,90 @@ export const StorychainSnapshotSchema = z.object({
   prompt: z.string(),
   wordCount: z.number().int(),
   sentenceCount: z.number().int(),
+  /** The word the viewer must hide in their line right now. */
+  yourWord: z.string().nullable(),
+  hunt: z
+    .object({
+      /** sentenceId -> index into storyTokens(text) */
+      yourPicks: z.record(z.string(), z.number().int()),
+      doneIds: z.array(z.string()),
+    })
+    .nullable(),
+  /** REVEAL only, best first. */
+  scores: z
+    .array(z.object({ playerId: z.string(), spotted: z.number().int(), fooled: z.number().int(), total: z.number().int() }))
+    .nullable(),
   timer: z
     .object({ deadline: z.number().nullable(), paused: z.boolean() })
     .nullable(),
 });
 export type StorychainSnapshot = z.infer<typeof StorychainSnapshotSchema>;
+
+// ---------- Dibs ----------
+
+export const DibsSettingsSchema = z.object({
+  rounds: z.union([z.literal(5), z.literal(8), z.literal(12)]),
+  pace: z.enum(['relaxed', 'normal', 'blitz']),
+  coveredDish: z.boolean(),
+});
+export type DibsSettings = z.infer<typeof DibsSettingsSchema>;
+export const DibsSettingsPatchSchema = DibsSettingsSchema.partial().strict();
+export type DibsSettingsPatch = z.infer<typeof DibsSettingsPatchSchema>;
+export const DEFAULT_DIBS_SETTINGS: DibsSettings = { rounds: 8, pace: 'normal', coveredDish: true };
+
+export const DibsDishSchema = z.object({
+  id: z.string(),
+  food: z.enum(DIBS_FOODS),
+  /** Null while covered, unless the viewer is this round's taster. */
+  value: z.number().int().nullable(),
+  covered: z.boolean(),
+  /** Rounds it has sat there uneaten. */
+  leftover: z.number().int(),
+});
+export type DibsDish = z.infer<typeof DibsDishSchema>;
+
+export const DibsPlayerSchema = z.object({
+  id: z.string(),
+  score: z.number().int(),
+  hasCalled: z.boolean(),
+  /** Everyone sees calls once all are in (GRAB onwards). */
+  call: z.string().nullable(),
+  hasGrabbed: z.boolean(),
+  /** REVEAL onwards. */
+  grab: z.string().nullable(),
+  /** Public track record. */
+  kept: z.number().int(),
+  broke: z.number().int(),
+});
+export type DibsPlayer = z.infer<typeof DibsPlayerSchema>;
+
+export const DibsOutcomeSchema = z.object({
+  playerId: z.string(),
+  result: DibsResultSchema,
+  delta: z.number().int(),
+});
+export type DibsOutcome = z.infer<typeof DibsOutcomeSchema>;
+
+export const DibsSnapshotSchema = z.object({
+  phase: DibsPhaseSchema,
+  settings: DibsSettingsSchema,
+  round: z.number().int(),
+  totalRounds: z.number().int(),
+  /** Last course: every value and slap counts double (values already include it). */
+  lastCourse: z.boolean(),
+  dishes: z.array(DibsDishSchema),
+  players: z.array(DibsPlayerSchema),
+  /** Who peeked under the cover this round. */
+  tasterId: z.string().nullable(),
+  yourCall: z.string().nullable(),
+  yourGrab: z.string().nullable(),
+  /** One entry per dish somebody reached for, smallest drama first. */
+  reveal: z.array(z.object({ dishId: z.string(), outcomes: z.array(DibsOutcomeSchema) })).nullable(),
+  winnerIds: z.array(z.string()),
+  awards: z.array(z.object({ playerId: z.string(), title: z.string(), detail: z.string() })),
+  timer: z.object({ deadline: z.number().nullable(), paused: z.boolean(), totalMs: z.number() }).nullable(),
+});
+export type DibsSnapshot = z.infer<typeof DibsSnapshotSchema>;
 
 // ---------- Lists ----------
 
@@ -366,6 +498,30 @@ export const StorychainReactSchema = z.object({
   sentenceId: z.string(),
   emoji: z.string().min(1).max(16),
 });
+export const BattleshipSpecialSchema = z.object({
+  actionId,
+  targetId: z.string().min(1).max(64),
+  kind: BattleshipSpecialKindSchema,
+  x: z.number().int().min(0).max(9),
+  y: z.number().int().min(0).max(9),
+  /** Torpedo only: 'h' runs along row y from the left, 'v' down column x from the top. */
+  axis: z.enum(['h', 'v']).optional(),
+});
+export const StorychainAccuseSchema = z.object({
+  actionId,
+  sentenceId: z.string().min(1).max(64),
+  /** Null takes the accusation back. */
+  tokenIndex: z.number().int().min(0).max(300).nullable(),
+});
+export const StorychainDoneHuntingSchema = z.object({ actionId });
+export const UpdateDibsSettingsSchema = z.object({ actionId, settings: DibsSettingsPatchSchema });
+export const DibsCallSchema = z.object({ actionId, dishId: z.string().min(1).max(32) });
+export const DibsGrabSchema = z.object({ actionId, dishId: z.string().min(1).max(32) });
+export const EmoteIdSchema = z.enum([...EMOTES, ...(Object.keys(DIBS_LINES) as (keyof typeof DIBS_LINES)[])]);
+export type EmoteId = z.infer<typeof EmoteIdSchema>;
+export const SendEmoteSchema = z.object({ actionId, emote: EmoteIdSchema });
+export const ChangeGameSchema = z.object({ actionId, gameType: z.enum(values(GameType)) });
+export const AddBotSchema = z.object({ actionId });
 export const StartGameSchema = z.object({ actionId });
 export const SubmitQuestionSchema = z.object({
   actionId,
@@ -404,6 +560,15 @@ export const clientEventSchemas = {
   update_storychain_settings: UpdateStorychainSettingsSchema,
   storychain_submit_sentence: StorychainSubmitSentenceSchema,
   storychain_react: StorychainReactSchema,
+  battleship_special: BattleshipSpecialSchema,
+  storychain_accuse: StorychainAccuseSchema,
+  storychain_done_hunting: StorychainDoneHuntingSchema,
+  update_dibs_settings: UpdateDibsSettingsSchema,
+  dibs_call: DibsCallSchema,
+  dibs_grab: DibsGrabSchema,
+  send_emote: SendEmoteSchema,
+  change_game: ChangeGameSchema,
+  add_bot: AddBotSchema,
   start_game: StartGameSchema,
   submit_question: SubmitQuestionSchema,
   submit_answer: SubmitAnswerSchema,
@@ -533,6 +698,11 @@ export const RoomSnapshotSchema = z.object({
   barricade: BarricadeSnapshotSchema.nullable().optional(),
   battleship: BattleshipSnapshotSchema.nullable().optional(),
   storychain: StorychainSnapshotSchema.nullable().optional(),
+  dibs: DibsSnapshotSchema.nullable().optional(),
+  /** Seats played by the server. */
+  bots: z.array(z.string()).optional(),
+  /** Games won in this room tonight, across every game. */
+  wins: z.record(z.string(), z.number().int()).optional(),
 });
 export type RoomSnapshot = z.infer<typeof RoomSnapshotSchema>;
 
@@ -553,9 +723,12 @@ export const serverEventNames = [
   'player_reconnected',
   'barricade_moved',
   'barricade_wall_placed',
+  'barricade_pickup',
+  'barricade_wall_smashed',
   'barricade_turn_changed',
   'barricade_game_over',
   'battleship_shot_result',
+  'battleship_volley',
   'battleship_ship_sunk',
   'battleship_player_eliminated',
   'battleship_turn_changed',
@@ -564,6 +737,12 @@ export const serverEventNames = [
   'storychain_turn_changed',
   'storychain_game_over',
   'storychain_reaction_updated',
+  'dibs_called',
+  'dibs_locked',
+  'dibs_revealed',
+  'dibs_game_over',
+  'emote',
+  'game_changed',
 ] as const;
 export type ServerEventName = (typeof serverEventNames)[number];
 

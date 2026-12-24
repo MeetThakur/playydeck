@@ -15,7 +15,8 @@ export const MAX_LIST_NAME_LENGTH = 40;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 5;
 
-export const PLAYER_COLORS = ['coral', 'sky', 'lime', 'violet', 'amber'] as const;
+/** One per seat, in join order. Each colour also has its own piece shape on the client. */
+export const PLAYER_COLORS = ['coral', 'sky', 'lime', 'violet', 'amber', 'pink', 'teal', 'slate'] as const;
 
 export const ANSWER_TIMEOUT_OPTIONS = [null, 15, 30, 45, 60] as const;
 export const TURN_TIMEOUT_OPTIONS = [null, 30, 60, 90, 120] as const;
@@ -31,6 +32,15 @@ export const BARRICADE_CENTER = 5; // Center cell (5, 5) in 0-indexed 11x11 grid
 export const BARRICADE_WALL_OPTIONS = [5, 6, 7, 8, 9, 10] as const;
 export const DEFAULT_BARRICADES_PER_PLAYER = 6;
 export const BARRICADE_TURN_TIMEOUT_OPTIONS = [null, 15, 30, 45, 60] as const;
+
+/** Power tiles, laid out with 4-fold rotational symmetry so every starting side sees the same board. */
+export const BARRICADE_PICKUP_KINDS = ['bricks', 'boots', 'hammer'] as const;
+export const BARRICADE_BRICKS_BONUS = 2;
+export const BARRICADE_PICKUP_SPOTS = [
+  [{ x: 3, y: 8 }, { x: 2, y: 3 }, { x: 7, y: 2 }, { x: 8, y: 7 }],
+  [{ x: 7, y: 8 }, { x: 2, y: 7 }, { x: 3, y: 2 }, { x: 8, y: 3 }],
+  [{ x: 3, y: 7 }, { x: 3, y: 3 }, { x: 7, y: 3 }, { x: 7, y: 7 }],
+] as const;
 
 // ---------- Battleship constants ----------
 export const BATTLESHIP_MIN_PLAYERS = 2;
@@ -52,6 +62,13 @@ export const BATTLESHIP_FLEET_DEF: readonly FleetShipDef[] = [
   { id: 'destroyer', name: 'Destroyer', size: 2 },
 ] as const;
 
+/** One-use special weapons. Each is carried by a ship and lost if that ship sinks first. */
+export const BATTLESHIP_SPECIALS = [
+  { kind: 'scout', shipId: 'carrier', name: 'Scout plane' },
+  { kind: 'barrage', shipId: 'battleship', name: 'Barrage' },
+  { kind: 'torpedo', shipId: 'submarine', name: 'Torpedo' },
+] as const;
+
 // ---------- Storychain constants ----------
 export const STORYCHAIN_MIN_PLAYERS = 2;
 export const STORYCHAIN_MAX_PLAYERS = 8;
@@ -70,6 +87,42 @@ export const STORYCHAIN_STARTER_PROMPTS = [
   'The time machine had one glaring design flaw: it only traveled backward by forty-five minutes.',
   'At exactly midnight, every smartphone in the room simultaneously chimed with a message: "Look behind you."',
 ] as const;
+
+export const STORYCHAIN_HUNT_SEC = 90;
+
+// ---------- Dibs constants ----------
+export const DIBS_MIN_PLAYERS = 2;
+export const DIBS_MAX_PLAYERS = 6;
+export const DIBS_ROUNDS_OPTIONS = [5, 8, 12] as const;
+/** Seconds for [calling dibs, grabbing]. */
+export const DIBS_PACE = {
+  relaxed: { call: 30, grab: 40 },
+  normal: { call: 15, grab: 20 },
+  blitz: { call: 7, grab: 9 },
+} as const;
+/** Points a lone thief hands to the owner. */
+export const DIBS_SLAP = 2;
+/** A dish nobody took is worth one more next round, up to this. */
+export const DIBS_MAX_VALUE = 9;
+/** From this round on, one dish is served covered and a single player gets to peek. */
+export const DIBS_FIRST_COVERED_ROUND = 3;
+/** How long the reveal stays up: a beat, then each contested dish in turn. The client plays to the same clock. */
+export const DIBS_REVEAL_BASE_MS = 2400;
+export const DIBS_REVEAL_PER_DISH_MS = 1350;
+export const DIBS_FOODS = [
+  'pizza', 'donut', 'cake', 'sushi', 'taco', 'burger', 'dumplings', 'fries', 'pie', 'icecream', 'ramen', 'pancakes',
+] as const;
+export type DibsFood = (typeof DIBS_FOODS)[number];
+
+// ---------- Live reactions ----------
+/** Faces a player's piece can pull at any time, in any game. */
+export const EMOTES = ['laugh', 'wow', 'cry', 'angry', 'love', 'sus'] as const;
+/** Table talk for Dibs. */
+export const DIBS_LINES = { mean_it: 'I mean it.', try_me: 'Try me.', all_yours: 'All yours.', liar: 'Liar!' } as const;
+
+/** Games the server can play a seat in. */
+export const BOT_GAMES = ['dibs', 'barricade', 'battleship'] as const;
+export const BOT_NAMES = ['Biscuit', 'Pickle', 'Mochi', 'Turnip', 'Waffles', 'Noodle'] as const;
 
 /** How long a disconnected player is waited for before the game moves on. */
 export const DISCONNECT_GRACE_MS = 60_000;

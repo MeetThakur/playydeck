@@ -1,17 +1,18 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { GameType } from '@whoami/shared';
-import type { BarricadeGameState } from './barricade/index.js';
-import type { BattleshipGameState } from './battleship/index.js';
-import type { StorychainGameState } from './storychain/index.js';
-import { type GameState, generateRoomCode } from './game/index.js';
+import type { BaseState } from './engines.js';
+import { generateRoomCode } from './game/roomCode.js';
 
 export interface Room {
   code: string;
   gameType: GameType;
-  state?: GameState;
-  barricadeState?: BarricadeGameState;
-  battleshipState?: BattleshipGameState;
-  storychainState?: StorychainGameState;
+  /** Owned by the engine for `gameType`; replaced wholesale on every accepted action. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  state: BaseState & Record<string, any>;
+  /** Seats played by the server. */
+  bots: Set<string>;
+  /** playerId -> games won in this room, across every game. */
+  wins: Record<string, number>;
   creatorIp: string;
   /** playerId -> socket id of the player's current connection. */
   sockets: Map<string, string>;
@@ -19,6 +20,8 @@ export interface Room {
   emptySince: number | null;
   /** Pending server timeout for the room's next deadline (timer expiry / grace period). */
   wake: NodeJS.Timeout | null;
+  /** Pending bot move. */
+  botWake: NodeJS.Timeout | null;
 }
 
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;

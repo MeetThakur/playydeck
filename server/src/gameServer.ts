@@ -1,49 +1,21 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { Server, type Socket } from 'socket.io';
 import {
+  BOT_NAMES,
   ErrorCode,
   clientEventSchemas,
+  serverEventNames,
   type ClientEventName,
   type ClientEventPayload,
+  type GameType,
+  type RoomSnapshot,
   type SessionPayload,
 } from '@whoami/shared';
 import { defaultConfig, type ServerConfig } from './config.js';
-import {
-  createBarricadeRoom,
-  nextBarricadeDeadline,
-  reduceBarricade,
-  snapshotForBarricade,
-  type BarricadeAction,
-  type BarricadeGameEvent,
-} from './barricade/index.js';
-import {
-  createBattleshipRoom,
-  nextBattleshipDeadline,
-  reduceBattleship,
-  snapshotForBattleship,
-  type BattleshipAction,
-  type BattleshipGameEvent,
-} from './battleship/index.js';
-import {
-  createStorychainRoom,
-  nextStorychainDeadline,
-  reduceStorychain,
-  snapshotForStorychain,
-  type StorychainAction,
-  type StorychainGameEvent,
-} from './storychain/index.js';
-import {
-  createRoom,
-  nextDeadline,
-  reduce,
-  snapshotFor,
-  type Action,
-  type GameState,
-  type GameEvent,
-} from './game/index.js';
+import { ENGINES, isIdle, type BaseState, type EngineAction, type EngineEvent } from './engines.js';
 import { RateLimiter } from './rateLimiter.js';
 import { RoomRegistry, newPlayerId, newReconnectToken, type Room } from './rooms.js';
 
@@ -103,6 +75,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
   const createLimiter = new RateLimiter(config.createLimit.max, config.createLimit.windowMs, clock);
   const joinLimiter = new RateLimiter(config.joinLimit.max, config.joinLimit.windowMs, clock);
   const invalidLimiter = new RateLimiter(config.invalidLimit.max, config.invalidLimit.windowMs, clock);
+  const emoteLimiter = new RateLimiter(8, 5_000, clock);
   const rng = Math.random;
 
   const app = express();
@@ -129,7 +102,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
 
   registry.onRemove = (room) => {
     if (room.wake) clearTimeout(room.wake);
-    room.wake = null;
+    if (room.botWake) clearTimeout(room.botWake);
+    room.wake = room.botWake = null;
   };
 
   const ctx = () => ({ now: clock(), rng, revealMs: config.revealDurationMs, timerScale: config.timerScale });
@@ -147,92 +121,25 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     socket.emit('game_error', { code, message, ...(actionId ? { actionId } : {}) });
   }
 
+  /** A game's own view for this player, plus what the room itself knows. */
+  function view(room: Room, viewerId: string): RoomSnapshot {
+    return {
+      ...ENGINES[room.gameType].snapshot(room.state, viewerId, clock()),
+      bots: [...room.bots],
+      wins: { ...room.wins },
+    };
+  }
+
   function broadcastSnapshots(room: Room, skipSocket?: string): void {
-    if (room.gameType === 'barricade' && room.barricadeState) {
-      for (const [playerId, sid] of room.sockets) {
-        if (sid !== skipSocket) io.to(sid).emit('room_updated', snapshotForBarricade(room.barricadeState, playerId, clock()));
-      }
-      return;
-    }
-    if (room.gameType === 'battleship' && room.battleshipState) {
-      for (const [playerId, sid] of room.sockets) {
-        if (sid !== skipSocket) io.to(sid).emit('room_updated', snapshotForBattleship(room.battleshipState, playerId, clock()));
-      }
-      return;
-    }
-    if (room.gameType === 'storychain' && room.storychainState) {
-      for (const [playerId, sid] of room.sockets) {
-        if (sid !== skipSocket) io.to(sid).emit('room_updated', snapshotForStorychain(room.storychainState, playerId, clock()));
-      }
-      return;
-    }
-    if (!room.state) return;
     for (const [playerId, sid] of room.sockets) {
-      if (sid !== skipSocket) io.to(sid).emit('room_updated', snapshotFor(room.state, playerId, clock()));
+      if (sid !== skipSocket) io.to(sid).emit('room_updated', view(room, playerId));
     }
   }
 
-  function emitBattleshipEvents(room: Room, events: BattleshipGameEvent[]): void {
-    for (const e of events) {
-      switch (e.type) {
-        case 'game_started':
-        case 'battleship_shot_result':
-        case 'battleship_ship_sunk':
-        case 'battleship_player_eliminated':
-        case 'battleship_turn_changed':
-        case 'battleship_game_over':
-        case 'player_disconnected':
-        case 'player_reconnected': {
-          const { type, ...payload } = e;
-          emitToRoom(room, type, payload);
-          break;
-        }
-        default:
-          break;
-      }
-    }
-  }
-
-  function emitBarricadeEvents(room: Room, events: BarricadeGameEvent[]): void {
-    for (const e of events) {
-      switch (e.type) {
-        case 'game_started':
-        case 'barricade_moved':
-        case 'barricade_wall_placed':
-        case 'barricade_turn_changed':
-        case 'barricade_game_over':
-        case 'player_disconnected':
-        case 'player_reconnected': {
-          const { type, ...payload } = e;
-          emitToRoom(room, type, payload);
-          break;
-        }
-        default:
-          break;
-      }
-    }
-  }
-
-  function emitGameEvents(room: Room, events: GameEvent[]): void {
-    for (const e of events) {
-      switch (e.type) {
-        case 'game_started':
-        case 'turn_changed':
-        case 'question_submitted':
-        case 'answer_progress':
-        case 'answers_revealed':
-        case 'guess_result':
-        case 'player_solved':
-        case 'round_ended':
-        case 'player_disconnected':
-        case 'player_reconnected': {
-          const { type, ...payload } = e;
-          emitToRoom(room, type, payload);
-          break;
-        }
-        default:
-          break; // covered by room_updated
-      }
+  const publicEvents = new Set<string>(serverEventNames);
+  function emitGameEvents(room: Room, events: EngineEvent[]): void {
+    for (const { type, ...payload } of events) {
+      if (publicEvents.has(type)) emitToRoom(room, type, payload); // the rest is covered by room_updated
     }
   }
 
@@ -252,18 +159,29 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
   }
 
   /** Serialized state minus bookkeeping, to tell whether a sweep actually changed anything. */
-  const quiet = (st: GameState): string => JSON.stringify({ ...st, lastActivity: 0, seen: [] });
+  const quiet = (st: BaseState): string => JSON.stringify({ ...st, lastActivity: 0, seen: [] });
+
+  /** Bots can hold a seat but never the room: hand it back to a person. Returns false if nobody is left. */
+  function keepHumanHost(room: Room): boolean {
+    const humans = room.state.players.filter((p) => !room.bots.has(p.id));
+    if (!humans.length) return false;
+    if (room.bots.has(room.state.hostId)) {
+      room.state = { ...room.state, hostId: (humans.find((p) => p.connected) ?? humans[0]!).id };
+    }
+    return true;
+  }
 
   /** Runs one reducer step for a room and fans the result out. Returns false if rejected. */
-  function dispatch(room: Room, action: Action, socket?: GameSocket, skipSocket?: string): boolean {
-    if (!room.state) return false;
-    const res = reduce(room.state, action, ctx());
+  function dispatch(room: Room, action: EngineAction, socket?: GameSocket, skipSocket?: string): boolean {
+    const engine = ENGINES[room.gameType];
+    const res = engine.reduce(room.state, action, ctx());
     if (!res.ok) {
-      if (socket) sendError(socket, res.error.code, res.error.message, 'actionId' in action ? action.actionId : undefined);
+      if (socket) sendError(socket, res.error.code, res.error.message, action.actionId);
       return false;
     }
     if (res.duplicate) return true;
     const unchanged = action.type === 'sweep' && res.events.length === 0 && quiet(room.state) === quiet(res.state);
+    const wasOver = engine.winners(room.state) !== null;
     room.state = res.state;
     if (unchanged) {
       schedule(room);
@@ -271,20 +189,21 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     }
     for (const e of res.events) {
       if (e.type !== 'player_removed') continue;
-      const selfInitiated = action.type === 'leave' && action.playerId === e.playerId;
-      unbind(
-        room,
-        e.playerId,
-        selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' },
-      );
+      const id = e.playerId as string;
+      room.bots.delete(id);
+      const selfInitiated = action.type === 'leave' && action.playerId === id;
+      unbind(room, id, selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' });
     }
+    if (!keepHumanHost(room)) {
+      registry.delete(room.code);
+      return true;
+    }
+    if (!wasOver) for (const id of engine.winners(room.state) ?? []) room.wins[id] = (room.wins[id] ?? 0) + 1;
     emitGameEvents(room, res.events);
     broadcastSnapshots(room, skipSocket);
-    if (room.state.players.length === 0) registry.delete(room.code);
-    else {
-      touchEmpty(room);
-      schedule(room);
-    }
+    touchEmpty(room);
+    schedule(room);
+    scheduleBots(room);
     return true;
   }
 
@@ -292,8 +211,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
   function schedule(room: Room): void {
     if (room.wake) clearTimeout(room.wake);
     room.wake = null;
-    if (!room.state) return;
-    const at = nextDeadline(room.state);
+    const at = ENGINES[room.gameType].nextDeadline(room.state);
     if (at === null) return;
     // An already-overdue deadline that a sweep could not resolve (e.g. nobody left to inherit host)
     // is retried slowly instead of spinning.
@@ -301,198 +219,29 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     const delay = lead <= 0 ? 1000 : lead + 5;
     room.wake = setTimeout(() => {
       room.wake = null;
-      if (!registry.get(room.code) || !room.state) return;
-      const t = room.state.timer;
-      if (t && t.deadline !== null && clock() >= t.deadline) {
-        dispatch(room, { type: 'expire', kind: t.kind, seq: t.seq });
-      }
+      if (registry.get(room.code) !== room) return;
+      const expired = ENGINES[room.gameType].expiry(room.state, clock());
+      if (expired) dispatch(room, expired);
       // Always re-dispatch a sweep: it handles grace periods and re-arms the next wake-up.
-      dispatch(room, { type: 'sweep' });
+      if (registry.get(room.code) === room) dispatch(room, { type: 'sweep' });
     }, delay);
   }
 
-  function scheduleBarricade(room: Room): void {
-    if (room.wake) clearTimeout(room.wake);
-    room.wake = null;
-    if (!room.barricadeState) return;
-    const at = nextBarricadeDeadline(room.barricadeState);
-    if (at === null) return;
-    const lead = at - clock();
-    const delay = lead <= 0 ? 1000 : lead + 5;
-    room.wake = setTimeout(() => {
-      room.wake = null;
-      if (!registry.get(room.code) || !room.barricadeState) return;
-      const t = room.barricadeState.timer;
-      if (t && t.deadline !== null && clock() >= t.deadline) {
-        dispatchBarricade(room, { type: 'expire', seq: t.seq });
-      }
-      dispatchBarricade(room, { type: 'sweep' });
-    }, delay);
-  }
-
-  function dispatchBarricade(
-    room: Room,
-    action: BarricadeAction,
-    socket?: GameSocket,
-    skipSocket?: string,
-  ): boolean {
-    if (!room.barricadeState) return false;
-    const res = reduceBarricade(room.barricadeState, action, {
-      now: clock(),
-      timerScale: config.timerScale,
-    });
-    if (!res.ok) {
-      if (socket) sendError(socket, res.error.code, res.error.message, 'actionId' in action ? action.actionId : undefined);
-      return false;
-    }
-    if (res.duplicate) return true;
-    room.barricadeState = res.state;
-    for (const e of res.events) {
-      if (e.type !== 'player_removed') continue;
-      const selfInitiated = action.type === 'leave' && action.playerId === e.playerId;
-      unbind(
-        room,
-        e.playerId,
-        selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' },
-      );
-    }
-    emitBarricadeEvents(room, res.events);
-    broadcastSnapshots(room, skipSocket);
-    if (room.barricadeState.players.length === 0) registry.delete(room.code);
-    else {
-      touchEmpty(room);
-      scheduleBarricade(room);
-    }
-    return true;
-  }
-
-  function scheduleBattleship(room: Room): void {
-    if (room.wake) clearTimeout(room.wake);
-    room.wake = null;
-    if (!room.battleshipState) return;
-    const at = nextBattleshipDeadline(room.battleshipState);
-    if (at === null) return;
-    const lead = at - clock();
-    const delay = lead <= 0 ? 1000 : lead + 5;
-    room.wake = setTimeout(() => {
-      room.wake = null;
-      if (!registry.get(room.code) || !room.battleshipState) return;
-      const t = room.battleshipState.timer;
-      if (t && t.deadline !== null && clock() >= t.deadline) {
-        dispatchBattleship(room, { type: 'expire', seq: t.seq });
-      }
-      dispatchBattleship(room, { type: 'sweep' });
-    }, delay);
-  }
-
-  function dispatchBattleship(
-    room: Room,
-    action: BattleshipAction,
-    socket?: GameSocket,
-    skipSocket?: string,
-  ): boolean {
-    if (!room.battleshipState) return false;
-    const res = reduceBattleship(room.battleshipState, action, {
-      now: clock(),
-      timerScale: config.timerScale,
-    });
-    if (!res.ok) {
-      if (socket) sendError(socket, res.error.code, res.error.message, 'actionId' in action ? action.actionId : undefined);
-      return false;
-    }
-    if (res.duplicate) return true;
-    room.battleshipState = res.state;
-    for (const e of res.events) {
-      if (e.type !== 'player_removed') continue;
-      const selfInitiated = action.type === 'leave' && action.playerId === e.playerId;
-      unbind(
-        room,
-        e.playerId,
-        selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' },
-      );
-    }
-    emitBattleshipEvents(room, res.events);
-    broadcastSnapshots(room, skipSocket);
-    if (room.battleshipState.players.length === 0) registry.delete(room.code);
-    else {
-      touchEmpty(room);
-      scheduleBattleship(room);
-    }
-    return true;
-  }
-
-  function emitStorychainEvents(room: Room, events: StorychainGameEvent[]): void {
-    for (const e of events) {
-      switch (e.type) {
-        case 'game_started':
-        case 'storychain_sentence_submitted':
-        case 'storychain_turn_changed':
-        case 'storychain_game_over':
-        case 'storychain_reaction_updated':
-        case 'player_disconnected':
-        case 'player_reconnected': {
-          const { type, ...payload } = e;
-          emitToRoom(room, type, payload);
-          break;
-        }
-        default:
-          break;
-      }
-    }
-  }
-
-  function scheduleStorychain(room: Room): void {
-    if (room.wake) clearTimeout(room.wake);
-    room.wake = null;
-    if (!room.storychainState) return;
-    const at = nextStorychainDeadline(room.storychainState);
-    if (at === null) return;
-    const lead = at - clock();
-    const delay = lead <= 0 ? 1000 : lead + 5;
-    room.wake = setTimeout(() => {
-      room.wake = null;
-      if (!registry.get(room.code) || !room.storychainState) return;
-      const t = room.storychainState.timer;
-      if (t && t.deadline !== null && clock() >= t.deadline) {
-        dispatchStorychain(room, { type: 'expire', seq: t.seq });
-      }
-      dispatchStorychain(room, { type: 'sweep' });
-    }, delay);
-  }
-
-  function dispatchStorychain(
-    room: Room,
-    action: StorychainAction,
-    socket?: GameSocket,
-    skipSocket?: string,
-  ): boolean {
-    if (!room.storychainState) return false;
-    const res = reduceStorychain(room.storychainState, action, {
-      now: clock(),
-      timerScale: config.timerScale,
-    });
-    if (res.error) {
-      if (socket) sendError(socket, ErrorCode.INVALID_INPUT, res.error, 'actionId' in action ? action.actionId : undefined);
-      return false;
-    }
-    room.storychainState = res.state;
-    for (const e of res.events) {
-      if (e.type !== 'player_removed') continue;
-      const selfInitiated = action.type === 'leave' && action.playerId === e.playerId;
-      unbind(
-        room,
-        e.playerId,
-        selfInitiated ? undefined : { code: ErrorCode.KICKED, message: 'You were removed from the room.' },
-      );
-    }
-    emitStorychainEvents(room, res.events);
-    broadcastSnapshots(room, skipSocket);
-    if (room.storychainState.players.length === 0) registry.delete(room.code);
-    else {
-      touchEmpty(room);
-      scheduleStorychain(room);
-    }
-    return true;
+  /** Lets the first bot with something to do think for a moment, then act. Each move triggers the next. */
+  function scheduleBots(room: Room, attempt = 0): void {
+    if (room.botWake) clearTimeout(room.botWake);
+    room.botWake = null;
+    const bot = ENGINES[room.gameType].bot;
+    if (!bot || room.sockets.size === 0) return;
+    const moves = [...room.bots].flatMap((id) => bot(room.state, id, rng, randomUUID()) ?? []);
+    const next = moves.sort((a, b) => a.delayMs - b.delayMs)[0];
+    if (!next || attempt > 5) return;
+    room.botWake = setTimeout(() => {
+      room.botWake = null;
+      if (registry.get(room.code) !== room) return;
+      // The board may have changed while it was thinking, so a refused move just means think again.
+      if (!dispatch(room, next.action)) scheduleBots(room, attempt + 1);
+    }, next.delayMs * config.timerScale);
   }
 
   function bind(room: Room, socket: GameSocket, playerId: string): void {
@@ -502,20 +251,42 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
   }
 
   function sessionPayload(room: Room, playerId: string): SessionPayload {
-    if (room.gameType === 'barricade' && room.barricadeState) {
-      const token = room.barricadeState.players.find((p) => p.id === playerId)!.token;
-      return { playerId, reconnectToken: token, snapshot: snapshotForBarricade(room.barricadeState, playerId, clock()) };
+    const token = room.state.players.find((p) => p.id === playerId)!.token;
+    return { playerId, reconnectToken: token, snapshot: view(room, playerId) };
+  }
+
+  /** Moves everyone in the room to another game, keeping seats, sessions and the tally. */
+  function changeGame(room: Room, gameType: GameType): void {
+    const engine = ENGINES[gameType];
+    const old = room.state;
+    if (!isIdle(ENGINES[room.gameType], old)) reject(ErrorCode.WRONG_PHASE, 'Finish this game before switching.');
+    const people = old.players.filter((p) => !room.bots.has(p.id));
+    if (people.length > engine.maxPlayers) {
+      reject(ErrorCode.ROOM_FULL, `That game seats up to ${engine.maxPlayers} players, and there are ${people.length} of you.`);
     }
-    if (room.gameType === 'battleship' && room.battleshipState) {
-      const token = room.battleshipState.players.find((p) => p.id === playerId)!.token;
-      return { playerId, reconnectToken: token, snapshot: snapshotForBattleship(room.battleshipState, playerId, clock()) };
-    }
-    if (room.gameType === 'storychain' && room.storychainState) {
-      const token = room.storychainState.players.find((p) => p.id === playerId)!.token;
-      return { playerId, reconnectToken: token, snapshot: snapshotForStorychain(room.storychainState, playerId, clock()) };
-    }
-    const token = room.state!.players.find((p) => p.id === playerId)!.token;
-    return { playerId, reconnectToken: token, snapshot: snapshotFor(room.state!, playerId, clock()) };
+    const host = people.find((p) => p.id === old.hostId)!;
+    // Bots fill whatever seats are left, if the new game has any use for them.
+    const bots = engine.bot ? old.players.filter((p) => room.bots.has(p.id)).slice(0, engine.maxPlayers - people.length) : [];
+    const joining = [...people.filter((p) => p !== host), ...bots];
+
+    let state = engine.create({
+      code: room.code, hostId: host.id, hostName: host.name, hostToken: host.token, now: clock(), graceMs: config.disconnectGraceMs,
+    });
+    const step = (action: EngineAction) => {
+      const res = engine.reduce(state, action, ctx());
+      if (!res.ok) return reject(res.error.code, res.error.message);
+      state = res.state;
+    };
+    for (const p of joining) step({ type: 'join', actionId: randomUUID(), playerId: p.id, name: p.name, token: p.token });
+    for (const p of people) if (!p.connected) step({ type: 'disconnect', playerId: p.id });
+
+    room.gameType = gameType;
+    room.state = state;
+    room.bots = new Set(bots.map((p) => p.id));
+    emitToRoom(room, 'game_changed', { gameType });
+    broadcastSnapshots(room);
+    schedule(room);
+    scheduleBots(room);
   }
 
   // ---------------------------------------------------------------- sockets
@@ -565,59 +336,23 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       const code = registry.allocateCode();
       const playerId = newPlayerId();
       const gameType = p.gameType ?? 'blindspot';
-
-      if (gameType === 'barricade') {
-        const barricadeState = createBarricadeRoom({
-          code,
-          hostId: playerId,
-          hostName: p.name.replace(/\s+/g, ' '),
-          hostToken: newReconnectToken(),
-          now: clock(),
-          graceMs: config.disconnectGraceMs,
-        });
-        const room: Room = { code, gameType: 'barricade', barricadeState, creatorIp: ip, sockets: new Map(), emptySince: null, wake: null };
-        registry.add(room);
-        bind(room, socket, playerId);
-        socket.emit('room_created', sessionPayload(room, playerId));
-      } else if (gameType === 'battleship') {
-        const battleshipState = createBattleshipRoom({
-          code,
-          hostId: playerId,
-          hostName: p.name.replace(/\s+/g, ' '),
-          hostToken: newReconnectToken(),
-          now: clock(),
-          graceMs: config.disconnectGraceMs,
-        });
-        const room: Room = { code, gameType: 'battleship', battleshipState, creatorIp: ip, sockets: new Map(), emptySince: null, wake: null };
-        registry.add(room);
-        bind(room, socket, playerId);
-        socket.emit('room_created', sessionPayload(room, playerId));
-      } else if (gameType === 'storychain') {
-        const storychainState = createStorychainRoom(
-          code,
-          playerId,
-          p.name.replace(/\s+/g, ' '),
-          newReconnectToken(),
-          clock(),
-        );
-        const room: Room = { code, gameType: 'storychain', storychainState, creatorIp: ip, sockets: new Map(), emptySince: null, wake: null };
-        registry.add(room);
-        bind(room, socket, playerId);
-        socket.emit('room_created', sessionPayload(room, playerId));
-      } else {
-        const state = createRoom({
-          code,
-          hostId: playerId,
-          hostName: p.name.replace(/\s+/g, ' '),
-          hostToken: newReconnectToken(),
-          now: clock(),
-          graceMs: config.disconnectGraceMs,
-        });
-        const room: Room = { code, gameType: 'blindspot', state, creatorIp: ip, sockets: new Map(), emptySince: null, wake: null };
-        registry.add(room);
-        bind(room, socket, playerId);
-        socket.emit('room_created', sessionPayload(room, playerId));
-      }
+      const room: Room = {
+        code,
+        gameType,
+        state: ENGINES[gameType].create({
+          code, hostId: playerId, hostName: p.name.replace(/\s+/g, ' '), hostToken: newReconnectToken(), now: clock(), graceMs: config.disconnectGraceMs,
+        }),
+        bots: new Set(),
+        wins: {},
+        creatorIp: ip,
+        sockets: new Map(),
+        emptySince: null,
+        wake: null,
+        botWake: null,
+      };
+      registry.add(room);
+      bind(room, socket, playerId);
+      socket.emit('room_created', sessionPayload(room, playerId));
     });
 
     on('join_room', (p) => {
@@ -625,36 +360,11 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       if (!joinLimiter.take(ip)) reject(ErrorCode.RATE_LIMITED, 'Too many join attempts. Please wait a minute.');
       const room = registry.get(p.roomCode) ?? reject(ErrorCode.ROOM_NOT_FOUND, 'Room not found. Check the code and try again.');
       const playerId = newPlayerId();
-      let ok = false;
-      if (room.gameType === 'barricade') {
-        ok = dispatchBarricade(
-          room,
-          { type: 'join', actionId: p.actionId, playerId, name: p.name, token: newReconnectToken() },
-          socket,
-          socket.id,
-        );
-      } else if (room.gameType === 'battleship') {
-        ok = dispatchBattleship(
-          room,
-          { type: 'join', actionId: p.actionId, playerId, name: p.name, token: newReconnectToken() },
-          socket,
-          socket.id,
-        );
-      } else if (room.gameType === 'storychain') {
-        ok = dispatchStorychain(
-          room,
-          { type: 'join', actionId: p.actionId, playerId, name: p.name, token: newReconnectToken() },
-          socket,
-          socket.id,
-        );
-      } else {
-        ok = dispatch(
-          room,
-          { type: 'join', actionId: p.actionId, playerId, name: p.name, token: newReconnectToken() },
-          socket,
-          socket.id,
-        );
+      const name = p.name.replace(/\s+/g, ' ');
+      if (room.gameType !== 'blindspot' && room.state.players.some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+        reject(ErrorCode.NAME_TAKEN, 'Someone in that room already uses this name.');
       }
+      const ok = dispatch(room, { type: 'join', actionId: p.actionId, playerId, name: room.gameType === 'blindspot' ? p.name : name, token: newReconnectToken() }, socket, socket.id);
       if (!ok) return;
       bind(room, socket, playerId);
       socket.emit('room_joined', sessionPayload(room, playerId));
@@ -664,224 +374,102 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       if (socket.data.session) reject(ErrorCode.ALREADY_IN_ROOM, 'Leave your current room first.');
       if (!joinLimiter.take(ip)) reject(ErrorCode.RATE_LIMITED, 'Too many attempts. Please wait a minute.');
       const room = registry.get(p.roomCode) ?? reject(ErrorCode.ROOM_NOT_FOUND, 'That room no longer exists.');
-      const players = room.gameType === 'barricade'
-        ? room.barricadeState?.players ?? []
-        : room.gameType === 'battleship'
-          ? room.battleshipState?.players ?? []
-          : room.gameType === 'storychain'
-            ? room.storychainState?.players ?? []
-            : room.state?.players ?? [];
-      const player = players.find((x) => safeEqual(x.token, p.reconnectToken));
+      const player = room.state.players.find((x) => !room.bots.has(x.id) && safeEqual(x.token, p.reconnectToken));
       if (!player) return reject(ErrorCode.SESSION_INVALID, 'Your session has expired. Please rejoin.');
       const old = room.sockets.get(player.id);
       if (old && old !== socket.id) {
         unbind(room, player.id, { code: ErrorCode.SESSION_INVALID, message: 'You signed in from another tab.' });
       }
       bind(room, socket, player.id);
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
-      } else {
-        dispatch(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
-      }
+      dispatch(room, { type: 'reconnect', playerId: player.id }, socket, socket.id);
       socket.emit('room_joined', sessionPayload(room, player.id));
     });
 
-    on('update_room_settings', (p) => {
+    /** Forwards an event to the room's engine as an action. `only` drops it when the room is playing something else. */
+    function play<K extends ClientEventName>(name: K, toAction: (p: ClientEventPayload<K>) => Omit<EngineAction, 'playerId'>, only?: GameType): void {
+      on(name, (p) => {
+        const { room, playerId } = current();
+        if (only && room.gameType !== only) return;
+        dispatch(room, { ...toAction(p), playerId, actionId: p.actionId } as EngineAction, socket);
+      });
+    }
+    /** Same name and fields on the wire and in the engine. */
+    const same = <K extends ClientEventName>(name: K, only?: GameType) =>
+      play(name, (p) => ({ ...(p as object), type: name }), only);
+
+    // Any game
+    same('start_game');
+    same('skip_turn');
+    same('return_to_lobby');
+    play('restart_round', () => ({ type: 'restart_game' }));
+    play('leave_room', () => ({ type: 'leave' }));
+    play('kick_player', (p) => ({ type: 'kick', targetId: p.playerId }));
+
+    // Blindspot
+    play('update_room_settings', (p) => ({ type: 'update_settings', settings: p.settings, list: p.list }), 'blindspot');
+    same('submit_question', 'blindspot');
+    same('submit_answer', 'blindspot');
+    same('submit_guess', 'blindspot');
+    same('next_turn', 'blindspot');
+    same('end_round', 'blindspot');
+    play('skip_answer', (p) => ({ type: 'skip_answer', targetId: p.playerId }), 'blindspot');
+    play('accept_guess', (p) => ({ type: 'accept_guess', targetId: p.playerId }), 'blindspot');
+
+    // Barricade
+    same('update_barricade_settings', 'barricade');
+    same('barricade_move', 'barricade');
+    same('barricade_place_wall', 'barricade');
+
+    // Battleship
+    same('update_battleship_settings', 'battleship');
+    same('battleship_place_ships', 'battleship');
+    same('battleship_fire', 'battleship');
+    same('battleship_special', 'battleship');
+
+    // Storychain
+    same('update_storychain_settings', 'storychain');
+    same('storychain_submit_sentence', 'storychain');
+    same('storychain_react', 'storychain');
+    same('storychain_accuse', 'storychain');
+    same('storychain_done_hunting', 'storychain');
+
+    // Dibs
+    same('update_dibs_settings', 'dibs');
+    same('dibs_call', 'dibs');
+    same('dibs_grab', 'dibs');
+
+    // The room itself
+    on('send_emote', (p) => {
       const { room, playerId } = current();
-      dispatch(room, { type: 'update_settings', actionId: p.actionId, playerId, settings: p.settings, list: p.list }, socket);
+      if (emoteLimiter.take(socket.id)) emitToRoom(room, 'emote', { playerId, emote: p.emote });
     });
 
-    on('start_game', (p) => {
+    on('change_game', (p) => {
       const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
-      } else {
-        dispatch(room, { type: 'start_game', actionId: p.actionId, playerId }, socket);
-      }
+      if (playerId !== room.state.hostId) reject(ErrorCode.NOT_HOST, 'Only the host can switch games.');
+      changeGame(room, p.gameType);
     });
 
-    on('update_barricade_settings', (p) => {
+    on('add_bot', (p) => {
       const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'update_barricade_settings', actionId: p.actionId, playerId, settings: p.settings }, socket);
-      }
-    });
-
-    on('update_battleship_settings', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'update_battleship_settings', actionId: p.actionId, playerId, settings: p.settings }, socket);
-      }
-    });
-
-    on('update_storychain_settings', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'update_storychain_settings', actionId: p.actionId, playerId, settings: p.settings }, socket);
-      }
-    });
-
-    on('storychain_submit_sentence', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'storychain_submit_sentence', actionId: p.actionId, playerId, text: p.text }, socket);
-      }
-    });
-
-    on('storychain_react', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'storychain_react', actionId: p.actionId, playerId, sentenceId: p.sentenceId, emoji: p.emoji }, socket);
-      }
-    });
-
-    on('battleship_place_ships', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'battleship_place_ships', actionId: p.actionId, playerId, ships: p.ships }, socket);
-      }
-    });
-
-    on('battleship_fire', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'battleship_fire', actionId: p.actionId, playerId, targetId: p.targetId, x: p.x, y: p.y }, socket);
-      }
-    });
-
-    on('barricade_move', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'barricade_move', actionId: p.actionId, playerId, x: p.x, y: p.y }, socket);
-      }
-    });
-
-    on('barricade_place_wall', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'barricade_place_wall', actionId: p.actionId, playerId, orientation: p.orientation, x: p.x, y: p.y }, socket);
-      }
-    });
-
-    on('submit_question', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'submit_question', actionId: p.actionId, playerId, text: p.text }, socket);
-    });
-
-    on('submit_answer', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'submit_answer', actionId: p.actionId, playerId, answer: p.answer }, socket);
-    });
-
-    on('next_turn', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'next_turn', actionId: p.actionId, playerId }, socket);
-    });
-
-    on('skip_answer', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'skip_answer', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
-    });
-
-    on('skip_turn', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'skip_turn', actionId: p.actionId, playerId }, socket);
-      } else {
-        dispatch(room, { type: 'skip_turn', actionId: p.actionId, playerId }, socket);
-      }
-    });
-
-    on('submit_guess', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'submit_guess', actionId: p.actionId, playerId, text: p.text }, socket);
-    });
-
-    on('accept_guess', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'accept_guess', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
-    });
-
-    on('end_round', (p) => {
-      const { room, playerId } = current();
-      dispatch(room, { type: 'end_round', actionId: p.actionId, playerId }, socket);
-    });
-
-    on('restart_round', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'restart_game', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'restart_game', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'restart_game', actionId: p.actionId, playerId }, socket);
-      } else {
-        dispatch(room, { type: 'restart_round', actionId: p.actionId, playerId }, socket);
-      }
-    });
-
-    on('return_to_lobby', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
-      } else {
-        dispatch(room, { type: 'return_to_lobby', actionId: p.actionId, playerId }, socket);
-      }
-    });
-
-    on('leave_room', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
-      } else {
-        dispatch(room, { type: 'leave', actionId: p.actionId, playerId }, socket);
-      }
-    });
-
-    on('kick_player', (p) => {
-      const { room, playerId } = current();
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
-      } else {
-        dispatch(room, { type: 'kick', actionId: p.actionId, playerId, targetId: p.playerId }, socket);
-      }
+      const engine = ENGINES[room.gameType];
+      if (playerId !== room.state.hostId) reject(ErrorCode.NOT_HOST, 'Only the host can add bots.');
+      if (!engine.bot) reject(ErrorCode.NOT_ALLOWED, 'This game needs real people.');
+      const names = new Set(room.state.players.map((x) => x.name.toLowerCase()));
+      const name = BOT_NAMES.find((n) => !names.has(n.toLowerCase())) ?? reject(ErrorCode.ROOM_FULL, 'No more bots available.');
+      const id = `bot-${newPlayerId()}`;
+      room.bots.add(id);
+      if (!dispatch(room, { type: 'join', actionId: p.actionId, playerId: id, name, token: newReconnectToken() }, socket)) room.bots.delete(id);
     });
 
     socket.on('disconnect', () => {
       invalidLimiter.forget(socket.id);
+      emoteLimiter.forget(socket.id);
       const s = socket.data.session;
       const room = s && registry.get(s.roomCode);
       if (!s || !room || room.sockets.get(s.playerId) !== socket.id) return;
       room.sockets.delete(s.playerId);
-      if (room.gameType === 'barricade') {
-        dispatchBarricade(room, { type: 'disconnect', playerId: s.playerId });
-      } else if (room.gameType === 'battleship') {
-        dispatchBattleship(room, { type: 'disconnect', playerId: s.playerId });
-      } else if (room.gameType === 'storychain') {
-        dispatchStorychain(room, { type: 'disconnect', playerId: s.playerId });
-      } else {
-        dispatch(room, { type: 'disconnect', playerId: s.playerId });
-      }
+      dispatch(room, { type: 'disconnect', playerId: s.playerId });
       touchEmpty(room);
     });
   });
@@ -890,6 +478,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     createLimiter.prune();
     joinLimiter.prune();
     invalidLimiter.prune();
+    emoteLimiter.prune();
     return registry.expireEmpty(clock());
   };
   const timer = setInterval(sweep, 60_000);

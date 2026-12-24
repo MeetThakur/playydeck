@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
@@ -154,25 +154,26 @@ describe('Lobby integration', () => {
     store.save('Office', ten);
     setDefaultStore(store);
     const { socket } = lobby();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Office (10)' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /Office\s*\(10\)/ }));
     expect(socket.last('update_room_settings')).toMatchObject({ list: { kind: 'custom', name: 'Office', items: ten } });
   });
 
-  it('host can paste a list in the editor and use it; the server receives cleaned items', async () => {
+  it('host can paste a list in the editor sheet and use it; the server receives cleaned items', async () => {
     setDefaultStore(new SavedListStore(memoryStorage()));
     const { socket } = lobby();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: '+ Paste or import a list' }));
-    await user.type(screen.getByLabelText('List name'), 'Pasted');
-    await paste(user, screen.getByLabelText('Items, one per line'), [...ten, 'thing 2', ''].join('\n'));
-    await user.click(screen.getByRole('button', { name: 'Use this list' }));
+    await user.click(screen.getByRole('button', { name: 'Paste or import a list' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('List name'), 'Pasted');
+    await paste(user, within(dialog).getByLabelText('Items, one per line'), [...ten, 'thing 2', ''].join('\n'));
+    await user.click(within(dialog).getByRole('button', { name: 'Use this list' }));
     expect(socket.last('update_room_settings')).toMatchObject({ list: { kind: 'custom', name: 'Pasted', items: ten } });
   });
 
-  it('non-hosts do not get list tools; the editor needs one item per player', async () => {
+  it('non-hosts do not get list tools', () => {
     setDefaultStore(new SavedListStore(memoryStorage()));
     lobby({ youId: 'b' });
-    expect(screen.queryByRole('button', { name: '+ Paste or import a list' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Paste or import a list' })).not.toBeInTheDocument();
   });
 
   it('lists the current custom list for everyone', () => {

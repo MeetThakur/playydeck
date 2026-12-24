@@ -31,11 +31,11 @@ describe('Storychain Engine', () => {
   });
 
   it('starts game only with host and at least 2 players', () => {
-    const s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
+    let s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
     const r1 = reduceStorychain(s, { type: 'start_game', actionId: 'a1', playerId: 'p1' }, ctx);
     expect(r1.error).toContain('Need at least 2 players');
 
-    reduceStorychain(s, { type: 'join', actionId: 'a2', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx);
+    s = reduceStorychain(s, { type: 'join', actionId: 'a2', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx).state;
     // Non-host cannot start
     const r2 = reduceStorychain(s, { type: 'start_game', actionId: 'a3', playerId: 'p2' }, ctx);
     expect(r2.error).toContain('Only the host can start');
@@ -50,19 +50,19 @@ describe('Storychain Engine', () => {
   });
 
   it('advances turns upon sentence submission and completes game', () => {
-    const s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
-    reduceStorychain(s, { type: 'join', actionId: 'a1', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx);
-    reduceStorychain(
+    let s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
+    s = reduceStorychain(s, { type: 'join', actionId: 'a1', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx).state;
+    s = reduceStorychain(
       s,
       {
         type: 'update_storychain_settings',
         actionId: 'a_settings',
         playerId: 'p1',
-        settings: { roundsPerPlayer: 2 },
+        settings: { roundsPerPlayer: 2, smuggle: false },
       },
       ctx,
-    );
-    reduceStorychain(s, { type: 'start_game', actionId: 'a2', playerId: 'p1' }, ctx);
+    ).state;
+    s = reduceStorychain(s, { type: 'start_game', actionId: 'a2', playerId: 'p1' }, ctx).state;
 
     expect(s.totalTurns).toBe(4); // 2 players * 2 rounds
 
@@ -88,7 +88,7 @@ describe('Storychain Engine', () => {
 
     // Turn 2: Bob writes
     const t2 = reduceStorychain(
-      s,
+      t1.state,
       { type: 'storychain_submit_sentence', actionId: 's3', playerId: 'p2', text: 'A lonely astronaut found a kitten.' },
       ctx,
     );
@@ -99,7 +99,7 @@ describe('Storychain Engine', () => {
 
     // Turn 3: Alice writes
     const t3 = reduceStorychain(
-      s,
+      t2.state,
       { type: 'storychain_submit_sentence', actionId: 's4', playerId: 'p1', text: 'The kitten was glowing neon blue.' },
       ctx,
     );
@@ -108,7 +108,7 @@ describe('Storychain Engine', () => {
 
     // Turn 4 (final): Bob writes
     const t4 = reduceStorychain(
-      s,
+      t3.state,
       { type: 'storychain_submit_sentence', actionId: 's5', playerId: 'p2', text: 'Together they saved the galaxy.' },
       ctx,
     );
@@ -118,9 +118,10 @@ describe('Storychain Engine', () => {
   });
 
   it('masks older sentences in pass_the_note mode and reveals all in REVEAL', () => {
-    const s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
-    reduceStorychain(s, { type: 'join', actionId: 'a1', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx);
-    reduceStorychain(s, { type: 'start_game', actionId: 'a2', playerId: 'p1' }, ctx);
+    let s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
+    s = reduceStorychain(s, { type: 'join', actionId: 'a1', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx).state;
+    s = reduceStorychain(s, { type: 'update_storychain_settings', actionId: 'a0', playerId: 'p1', settings: { smuggle: false } }, ctx).state;
+    s = reduceStorychain(s, { type: 'start_game', actionId: 'a2', playerId: 'p1' }, ctx).state;
 
     // Initial snapshot: 0 sentences
     const snap0 = snapshotForStorychain(s, 'p1', 1000);
@@ -128,10 +129,10 @@ describe('Storychain Engine', () => {
     expect(snap0.storychain?.lastSentence).toBeNull();
 
     // Alice writes sentence 1
-    reduceStorychain(s, { type: 'storychain_submit_sentence', actionId: 's1', playerId: 'p1', text: 'Sentence 1.' }, ctx);
+    s = reduceStorychain(s, { type: 'storychain_submit_sentence', actionId: 's1', playerId: 'p1', text: 'Sentence 1.' }, ctx).state;
 
     // Bob writes sentence 2
-    reduceStorychain(s, { type: 'storychain_submit_sentence', actionId: 's2', playerId: 'p2', text: 'Sentence 2.' }, ctx);
+    s = reduceStorychain(s, { type: 'storychain_submit_sentence', actionId: 's2', playerId: 'p2', text: 'Sentence 2.' }, ctx).state;
 
     // In pass_the_note mode during PLAYING: snapshot only exposes Sentence 2
     const playingSnap = snapshotForStorychain(s, 'p1', 1000);
@@ -149,23 +150,25 @@ describe('Storychain Engine', () => {
   });
 
   it('allows players to toggle reactions on sentences', () => {
-    const s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
-    reduceStorychain(s, { type: 'join', actionId: 'a1', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx);
-    reduceStorychain(s, { type: 'start_game', actionId: 'a2', playerId: 'p1' }, ctx);
-    reduceStorychain(s, { type: 'storychain_submit_sentence', actionId: 's1', playerId: 'p1', text: 'A wild story.' }, ctx);
+    let s = createStorychainRoom('STORY', 'p1', 'Alice', 'tok1', 1000);
+    s = reduceStorychain(s, { type: 'join', actionId: 'a1', playerId: 'p2', name: 'Bob', token: 'tok2' }, ctx).state;
+    s = reduceStorychain(s, { type: 'update_storychain_settings', actionId: 'a0', playerId: 'p1', settings: { smuggle: false } }, ctx).state;
+    s = reduceStorychain(s, { type: 'start_game', actionId: 'a2', playerId: 'p1' }, ctx).state;
+    s = reduceStorychain(s, { type: 'storychain_submit_sentence', actionId: 's1', playerId: 'p1', text: 'A wild story.' }, ctx).state;
+    s.phase = StorychainPhase.REVEAL;
 
     const sentenceId = s.sentences[0]!.id;
 
     // Bob reacts with laugh
-    reduceStorychain(s, { type: 'storychain_react', actionId: 'r1', playerId: 'p2', sentenceId, emoji: '😂' }, ctx);
-    expect(s.sentences[0]!.reactions['😂']).toEqual(['p2']);
+    s = reduceStorychain(s, { type: 'storychain_react', actionId: 'r1', playerId: 'p2', sentenceId, emoji: 'laugh' }, ctx).state;
+    expect(s.sentences[0]!.reactions.laugh).toEqual(['p2']);
 
     // Alice also reacts with laugh
-    reduceStorychain(s, { type: 'storychain_react', actionId: 'r2', playerId: 'p1', sentenceId, emoji: '😂' }, ctx);
-    expect(s.sentences[0]!.reactions['😂']).toEqual(['p2', 'p1']);
+    s = reduceStorychain(s, { type: 'storychain_react', actionId: 'r2', playerId: 'p1', sentenceId, emoji: 'laugh' }, ctx).state;
+    expect(s.sentences[0]!.reactions.laugh).toEqual(['p2', 'p1']);
 
     // Bob clicks laugh again (toggle off)
-    reduceStorychain(s, { type: 'storychain_react', actionId: 'r3', playerId: 'p2', sentenceId, emoji: '😂' }, ctx);
-    expect(s.sentences[0]!.reactions['😂']).toEqual(['p1']);
+    s = reduceStorychain(s, { type: 'storychain_react', actionId: 'r3', playerId: 'p2', sentenceId, emoji: 'laugh' }, ctx).state;
+    expect(s.sentences[0]!.reactions.laugh).toEqual(['p1']);
   });
 });
