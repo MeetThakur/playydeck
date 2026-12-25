@@ -16,14 +16,16 @@
 | **Blindspot** | 2–5 | Everyone can see who you are, except you. |
 | **Storychain** | 2–8 | Write a story together and smuggle in a word. |
 
-- **No accounts, no database.** Rooms live in memory and are joined with a code or link (`/?room=ABCDE`). Optional login, friends and cloud lists switch on when Supabase is configured.
+- **No accounts, no database.** Rooms live in memory and are joined with a code or link (`/?room=ABCDE`). Optional [login, friends and cloud lists](#accounts-optional) switch on when Supabase is configured.
 - **One room, all night.** The host can switch games without anyone leaving, and the room keeps a tally of wins.
-- **Your own character.** Pick a colour, one of 20 shapes, a hat and a face; it is remembered in your browser and follows you into every game.
+- **Your own character.** Pick a colour, one of 20 shapes, a hat (23 of them) and a face; it is remembered in your browser and follows you into every game.
 - **Bots** can fill seats in Pivot!, Hang On, Shove, Dibs, Barricade and Battleship, so you can try those alone.
+- **Keyboard or thumb.** Pivot! and Hang On use WASD or the arrow keys plus Space on a laptop, and a thumbstick and button on a phone.
+- **Dropping out is fine.** You have 60 seconds to come back to your seat.
 - **The server is the referee.** It checks every move, owns every timer, and only sends each player what they are allowed to see.
 
 ## Contents
-[The games](#the-games) · [Repo layout](#repo-layout) · [Setup](#setup) · [Develop](#develop) · [Test](#test) · [Configuration](#configuration) · [Deploy](#deploy) · [Known limitations](#known-limitations) · [Security notes](#security-notes)
+[The games](#the-games) · [Repo layout](#repo-layout) · [Setup](#setup) · [Develop](#develop) · [Test](#test) · [Configuration](#configuration) · [Accounts](#accounts-optional) · [Deploy](#deploy) · [Known limitations](#known-limitations) · [Security notes](#security-notes)
 
 ## The games
 
@@ -36,7 +38,7 @@ Climbing wears your grip out and ledges give it back. If you slip, you hang from
 Mountains are dealt from hand-drawn pieces, and only ones with a rest within reach all the way up are used.
 
 ### Everything's Fine
-You each have a panel of silly controls, and the orders for them appear on other people's screens, so you have to talk. Missed orders and wild button-mashing damage the hull. Survive seven dives. With four or more, one of you can secretly be a stowaway who wants to sink it.
+You each have a panel of silly controls, and the orders for them appear on other people's screens, so you have to talk. Missed orders and wild button-mashing damage the hull. Survive seven dives. With four or more, one of you can secretly be a stowaway who wants to sink it. If fewer than two of you are connected, everything waits.
 
 ### Shove
 Everyone aims in secret, then all the pieces launch at once. Points for knocking people off and for being last on the table, whose edge crumbles every turn. Once you're out you hide banana skins.
@@ -49,7 +51,7 @@ Each round, dishes worth 1 to 9 points land on the table. First everyone **calls
 | You called it and came alone | You get it |
 | You sneak in and nobody is guarding it | Double points |
 | Several sneaks, nobody guarding it | They split it |
-| One thief, and the owner is there | The thief is slapped and hands the owner 2 points |
+| One thief, and the owner is there | The thief is slapped and hands the owner up to 2 points, never more than they have |
 | Two or more thieves against one owner | They shove the owner aside and split double |
 | Two or more owners | They fight, nobody eats, and the dish is worth 1 more next round |
 
@@ -126,7 +128,7 @@ npm run test    # shared build, then server and client test suites
 ```
 
 - `server/test/*.test.ts`: the pure game engine (rules, scoring, timers, disconnects, privacy) and **Socket.IO integration tests** that use
-  `socket.io-client` to simulate 2–5 players, including full multi-round games, rate limits, room expiry, reconnects and leak checks.
+  `socket.io-client` to simulate tables of up to 8 players, including full multi-round games, rate limits, room expiry, reconnects and leak checks.
   Time-based tests run on a shortened clock (`timerScale`, `disconnectGraceMs` config knobs that stay at 1 / 60 s in production).
 - `client/src/test`: the client store (sessions, resume, errors), screens and the list editor, with React Testing Library.
 - Real devices and networks: follow [`docs/MANUAL_TESTING.md`](docs/MANUAL_TESTING.md).
@@ -154,7 +156,21 @@ Fixed in code: rooms are deleted after 30 minutes with nobody connected, max mes
 | Variable | Default | Purpose |
 |---|---|---|
 | `VITE_SERVER_URL` | `http://localhost:3001` | URL of the game server (HTTPS in production, no trailing slash). Baked in at build time. |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | unset | Optional. Enables login, friends and cloud decks. Apply everything in `supabase/migrations` first: the second file is what keeps accounts private. Leave unset to run without accounts. |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | unset | Optional. Enables login, friends and cloud lists; see [Accounts](#accounts-optional). Leave unset to run without accounts. |
+
+## Accounts (optional)
+
+Every game works without this. Login is a username and a password: no email, no verification, and so **no way to reset a forgotten password**.
+
+1. Create a [Supabase](https://supabase.com) project.
+2. Run **every** file in `supabase/migrations`, in filename order, in its SQL editor (or with `supabase db push`). Don't stop after the first: it leaves
+   the tables open to anyone holding the public key, and the later ones close them.
+3. Put the project URL and its public (anon) key in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then rebuild the client. Never use the service role key here.
+
+How it stays private: the public key can't read or write any table, only call the `playdeck_*` functions. Logging in returns a token that lasts 90 days, and the database
+keeps only a hash of it. New passwords need at least 8 characters, and 10 wrong tries for one username within 10 minutes lock it until they age out.
+
+Free Supabase projects pause after a quiet spell. Login, friends and cloud lists stop until you resume the project in its dashboard; the games carry on.
 
 ## Deploy
 
@@ -165,7 +181,8 @@ The frontend is a static site; the backend needs a host that supports WebSockets
 
 **Render** (blueprint included): create a new *Blueprint* from this repo, or a *Web Service* with:
 
-- Build command: `npm ci && npm run build -w @whoami/shared && npm run build -w @whoami/server`
+- Build command: `npm ci --include=dev && npm run build -w @whoami/shared && npm run build -w @whoami/server`
+  (`NODE_ENV=production` would otherwise skip the packages the build needs)
 - Start command: `npm run start -w @whoami/server`
 - Health check path: `/health`
 - Environment: `NODE_ENV=production`, `TRUST_PROXY_HOPS=1`, `CLIENT_ORIGIN=https://<your-frontend-domain>`, Node 22+
@@ -188,9 +205,9 @@ Connect the repo, with the **repository root** as the project root (it's an npm 
 | Setting | Value |
 |---|---|
 | Install command | `npm ci` |
-| Build command | `npm run build -w @whoami/client` |
+| Build command | `npm run build -w @whoami/shared && npm run build -w @whoami/client` |
 | Output directory | `client/dist` |
-| Environment variable | `VITE_SERVER_URL=https://<your-server-domain>` |
+| Environment variables | `VITE_SERVER_URL=https://<your-server-domain>`, plus the two [Supabase ones](#accounts-optional) if you want login |
 
 The app is a single page driven by the `?room=CODE` query string, so no rewrite rules are needed.
 Then put the frontend's final URL into the server's `CLIENT_ORIGIN` (exact origin, e.g. `https://blindspot.pages.dev`, no path) and redeploy the server.
@@ -207,8 +224,9 @@ Open the site in two browsers, create a room in one and join from the invite lin
   and the server can't know whether "Yes" was true.
 - **Free-tier cold starts.** Free hosts sleep when idle; the first visit can take up to a minute. The home screen shows "Waking up the server…" while it connects.
 - **Saved lists are per browser** unless you log in (then cloud decks sync). Local lists live in `localStorage`; export a file to move one. Clearing site data deletes them.
+- **Everyone gone means everything stops.** Pivot! and Hang On stand still while nobody is connected, and a room is deleted after 30 minutes empty.
 - **Seats are tied to a browser.** Your seat is tied to a token kept in that browser (even with login), so closing the tab for good means rejoining with a new name.
-- **Rate limits are per IP.** Players sharing one network (a school, an office) share the room-creation and join budgets.
+- **Room limits are per IP.** Players sharing one network (a school, an office) share the room-creation and join budgets.
 - **Only built-in categories have server-side lists;** the hand-written built-in lists are small (24 items each).
 - New players can join any game in the lobby. Blindspot also allows new players to join between rounds.
 
@@ -216,6 +234,7 @@ Open the site in two browsers, create a room in one and join from the invite lin
 
 This is a small hobby project, not a hardened service. What it does: validates every incoming event with shared Zod schemas, never trusts client-supplied
 IDs/turns/scores/host status, binds each socket to a server-held session, sends per-player filtered snapshots, compares reconnect tokens in constant time, restricts
-CORS and WebSocket origins, rate-limits room creation, joins and repeated invalid actions per IP, caps message and list sizes, and renders all user text as plain text.
-What it doesn't do: authenticate people (anyone with a room code can join), encrypt beyond what your host's HTTPS provides, or survive a determined attacker.
+CORS and WebSocket origins, rate-limits room creation and joins per IP and repeated invalid actions per connection, caps message and list sizes, and renders all user text as plain text.
+If you turn on login, passwords are stored as bcrypt hashes behind the functions described in [Accounts](#accounts-optional).
+What it doesn't do: check who joins a room (anyone with the code can, logged in or not), encrypt beyond what your host's HTTPS provides, or survive a determined attacker.
 Don't reuse any of it for anything sensitive.
