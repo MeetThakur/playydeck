@@ -1,4 +1,4 @@
-import { LogIn, LogOut, UserRound, Users } from 'lucide-react';
+import { KeyRound, LogIn, LogOut, UserRound, Users } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { Popover } from '../ui/controls';
 
@@ -6,7 +6,7 @@ const icon = 'relative grid size-11 place-items-center rounded-full text-on-tabl
 
 /** Account and friends. Renders nothing when accounts aren't set up on this deployment. */
 export function AccountNav({ compact }: { compact?: boolean }) {
-  const { isConfigured, user, profile, signOut, setAuthModalOpen, setFriendsModalOpen, friends } = useAuth();
+  const { isConfigured, user, profile, signOut, setAuthModalOpen, setFriendsModalOpen, setPasswordModalOpen, friends } = useAuth();
   if (!isConfigured) return null;
   const waiting = friends.filter((f) => f.status === 'pending' && f.friend_id === user?.id).length;
   if (!user || !profile) {
@@ -26,6 +26,7 @@ export function AccountNav({ compact }: { compact?: boolean }) {
         <>
           <p className="px-4 pb-2 pt-2"><span className="block truncate font-bold">{profile.display_name}</span><span className="block truncate text-sm text-on-table-soft">@{profile.username}</span></p>
           <button type="button" className="btn-ghost w-full !justify-start" onClick={() => { close(); setFriendsModalOpen(true); }}><Users size={18} /> Friends{waiting > 0 && ` (${waiting})`}</button>
+          <button type="button" className="btn-ghost w-full !justify-start" onClick={() => { close(); setPasswordModalOpen(true); }}><KeyRound size={18} /> Change password</button>
           <button type="button" className="btn-ghost w-full !justify-start" onClick={() => { close(); void signOut(); }}><LogOut size={18} /> Sign out</button>
         </>
       )}

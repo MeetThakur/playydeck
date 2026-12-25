@@ -161,6 +161,7 @@ Fixed in code: rooms are deleted after 30 minutes with nobody connected, max mes
 ## Accounts (optional)
 
 Every game works without this. Login is a username and a password: no email, no verification, and so **no way to reset a forgotten password**.
+You can change one you know from the account menu, which also logs out your other devices.
 
 1. Create a [Supabase](https://supabase.com) project.
 2. Run **every** file in `supabase/migrations`, in filename order, in its SQL editor (or with `supabase db push`). Don't stop after the first: it leaves
@@ -168,7 +169,7 @@ Every game works without this. Login is a username and a password: no email, no 
 3. Put the project URL and its public (anon) key in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then rebuild the client. Never use the service role key here.
 
 How it stays private: the public key can't read or write any table, only call the `playdeck_*` functions. Logging in returns a token that lasts 90 days, and the database
-keeps only a hash of it. New passwords need at least 8 characters, and 10 wrong tries for one username within 10 minutes lock it until they age out.
+keeps only a hash of it. New passwords need at least 8 characters, and 10 wrong tries for one username within 10 minutes lock it until they age out. Wrong tries at changing a password count too.
 
 Free Supabase projects pause after a quiet spell. Login, friends and cloud lists stop until you resume the project in its dashboard; the games carry on.
 

@@ -5,6 +5,7 @@ import { useGame } from './lib/store';
 import { FxLayer } from './lib/fx';
 import { Toasts } from './components/ui';
 import { AuthModal } from './components/auth/AuthModal';
+import { PasswordModal } from './components/auth/PasswordModal';
 import { FriendsModal } from './components/friends/FriendsModal';
 import { Wardrobe, type Worn } from './ui/Piece';
 import { Home } from './screens/Home';
@@ -77,6 +78,7 @@ export function App() {
         </Wardrobe.Provider>
         <Toasts />
         <AuthModal />
+        <PasswordModal />
         <FriendsModal />
         <FxLayer />
       </div>

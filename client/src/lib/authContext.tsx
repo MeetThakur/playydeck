@@ -24,6 +24,8 @@ interface AuthContextType {
   setAuthModalOpen: (open: boolean) => void;
   friendsModalOpen: boolean;
   setFriendsModalOpen: (open: boolean) => void;
+  passwordModalOpen: boolean;
+  setPasswordModalOpen: (open: boolean) => void;
   signIn: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   signUp: (
     username: string,
@@ -31,6 +33,7 @@ interface AuthContextType {
     displayName?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<{ ok: boolean; error?: string }>;
   // Cloud Lists
   cloudLists: CloudCustomList[];
   cloudListsLoading: boolean;
@@ -76,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profile: Profile | null = user;
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [friendsModalOpen, setFriendsModalOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   const [cloudLists, setCloudLists] = useState<CloudCustomList[]>([]);
   const [cloudListsLoading, setCloudListsLoading] = useState(false);
@@ -86,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const token = session?.token;
     setSession(null);
+    setPasswordModalOpen(false);
     setCloudLists([]);
     setFriends([]);
     try {
@@ -105,10 +110,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session, signOut]);
 
   /** Same, for the ones that change something and say whether it worked. */
-  const change = async (fn: string, args: Record<string, unknown>, refresh: () => Promise<void>): Promise<Outcome> => {
+  const change = async (fn: string, args: Record<string, unknown>, refresh?: () => Promise<void>): Promise<Outcome> => {
     const { data, error } = await ask<Outcome>(fn, args);
     if (!data?.ok) return { ok: false, error: error ?? data?.error ?? 'That didn’t work. Try again in a moment.' };
-    await refresh();
+    await refresh?.();
     return { ok: true };
   };
 
@@ -163,6 +168,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return enter('playdeck_register', { p_username: clean(username), p_password: password, p_display_name: displayName?.trim() || clean(username) }, 'Could not create your account. Try again in a moment.');
   };
 
+  const changePassword = async (current: string, next: string) => {
+    if (next.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
+    return change('playdeck_change_password', { p_current: current, p_new: next });
+  };
+
   const saveCloudList = async (title: string, items: string[], description = '') => {
     if (!session) return { ok: false, error: 'You must be logged in to save cloud lists.' };
     if (!title.trim()) return { ok: false, error: 'Please enter a list title.' };
@@ -189,9 +199,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthModalOpen,
         friendsModalOpen,
         setFriendsModalOpen,
+        passwordModalOpen,
+        setPasswordModalOpen,
         signIn,
         signUp,
         signOut,
+        changePassword,
         cloudLists,
         cloudListsLoading,
         refreshCloudLists,
@@ -219,9 +232,12 @@ const defaultAuthContext: AuthContextType = {
   setAuthModalOpen: () => {},
   friendsModalOpen: false,
   setFriendsModalOpen: () => {},
+  passwordModalOpen: false,
+  setPasswordModalOpen: () => {},
   signIn: async () => ({ ok: false, error: 'Auth not initialized' }),
   signUp: async () => ({ ok: false, error: 'Auth not initialized' }),
   signOut: async () => {},
+  changePassword: async () => ({ ok: false, error: 'Auth not initialized' }),
   cloudLists: [],
   cloudListsLoading: false,
   refreshCloudLists: async () => {},

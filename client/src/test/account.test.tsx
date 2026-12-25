@@ -30,6 +30,18 @@ it('proves who you are with the token from login, every time', async () => {
   expect(store).toEqual({});
 });
 
+it('changes the password as whoever is logged in, and passes on a refusal', async () => {
+  store['playdeck.session'] = JSON.stringify({ user, token: 'secret' });
+  const { result } = mount();
+  await act(async () => { expect((await result.current.changePassword('old one', 'short')).ok).toBe(false); });
+  expect(rpc).not.toHaveBeenCalledWith('playdeck_change_password', expect.anything());
+  await act(async () => { expect(await result.current.changePassword('old one', 'much longer')).toEqual({ ok: true }); });
+  expect(rpc).toHaveBeenCalledWith('playdeck_change_password', { p_token: 'secret', p_current: 'old one', p_new: 'much longer' });
+  rpc.mockResolvedValue({ data: { ok: false, error: 'That isn\'t your current password.' }, error: null });
+  await act(async () => { expect(await result.current.changePassword('nope', 'much longer')).toEqual({ ok: false, error: 'That isn\'t your current password.' }); });
+  expect(result.current.user?.username).toBe('ann');
+});
+
 it('does not take an old saved login without a token at its word', () => {
   store['playdeck.user'] = JSON.stringify(user);
   expect(mount().result.current.user).toBeNull();
