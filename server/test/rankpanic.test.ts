@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RankPanicOrderSchema } from '@whoami/shared';
 import { createRankPanicRoom, nextRankPanicDeadline, pairsRight, pointsFor, reduceRankPanic, snapshotForRankPanic } from '../src/rankpanic/engine.js';
 import { drive } from './tableHarness.js';
 
@@ -10,7 +11,8 @@ function game(ids: string[], settings = {}) {
   t.start();
   return t;
 }
-const lock = (t: ReturnType<typeof game>, playerId: string, order: number[], locked = true) => t.do({ type: 'rankpanic_order', playerId, order, locked });
+const lock = (t: ReturnType<typeof game>, playerId: string, order: number[], locked = true) =>
+  t.do({ type: 'rankpanic_order', playerId, promptId: t.s.promptId, order, locked });
 const others = (t: ReturnType<typeof game>) => t.s.players.map((p) => p.id).filter((id) => id !== t.s.subjectId);
 
 describe('Rank Panic scoring', () => {
@@ -36,6 +38,35 @@ describe('Rank Panic scoring', () => {
 });
 
 describe('Rank Panic rounds', () => {
+  it('ignores a delayed lock or edit after the subject leaves', () => {
+    const t = game(['a', 'b', 'c', 'd'], { timeoutSec: null });
+    const playerId = others(t)[0]!;
+    const promptId = snapshotForRankPanic(t.s, playerId).rankpanic!.promptId;
+    const order = { actionId: 'old-order', order: TRUTH, locked: true };
+    expect(RankPanicOrderSchema.safeParse(order).success).toBe(false);
+    expect(RankPanicOrderSchema.parse({ ...order, promptId }).promptId).toBe(t.s.promptId);
+    t.do({ type: 'leave', playerId: t.s.subjectId! });
+    expect(t.s.promptId).not.toBe(promptId);
+    t.do({ type: 'rankpanic_order', playerId, promptId, order: TRUTH, locked: true });
+    expect(t.s.players.find((p) => p.id === playerId)).toMatchObject({ order: null, locked: false });
+    lock(t, playerId, TRUTH);
+    t.do({ type: 'rankpanic_order', playerId, promptId, order: [...TRUTH].reverse(), locked: false });
+    expect(t.s.players.find((p) => p.id === playerId)).toMatchObject({ order: TRUTH, locked: true });
+  });
+
+  it('distinguishes the first prompt of a rematch even with the clock off', () => {
+    const t = game(['a', 'b', 'c'], { timeoutSec: null });
+    const promptId = t.s.promptId;
+    while (t.s.phase !== 'GAME_OVER') {
+      if (t.s.phase === 'RANK') ['a', 'b', 'c'].forEach((p) => lock(t, p, TRUTH));
+      else t.do({ type: 'next_round', playerId: 'a' });
+    }
+    t.do({ type: 'restart_game', playerId: 'a' });
+    expect(t.s.round).toBe(1);
+    t.do({ type: 'rankpanic_order', playerId: 'a', promptId, order: TRUTH, locked: true });
+    expect(t.s.players[0]).toMatchObject({ order: null, locked: false });
+  });
+
   it('ranks everybody once per lap, never twice running, then ends', () => {
     const t = game(['a', 'b', 'c', 'd'], { laps: 3 });
     const subjects: string[] = [];
@@ -133,6 +164,6 @@ describe('Rank Panic rounds', () => {
     expect(t.refused({ type: 'next_round', playerId: 'a' })).toBe('WRONG_PHASE');
     ['a', 'b', 'c'].forEach((p) => lock(t, p, TRUTH));
     expect(t.refused({ type: 'next_round', playerId: 'b' })).toBe('NOT_HOST');
-    expect(t.refused({ type: 'rankpanic_order', playerId: 'b', order: TRUTH, locked: true })).toBe('WRONG_PHASE');
+    expect(t.refused({ type: 'rankpanic_order', playerId: 'b', promptId: t.s.promptId, order: TRUTH, locked: true })).toBe('WRONG_PHASE');
   });
 });

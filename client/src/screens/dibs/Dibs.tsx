@@ -119,8 +119,8 @@ function Table({ s, d }: { s: RoomSnapshot; d: DibsSnapshot }) {
         </div>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-3 sm:gap-6">
-        <div className="text-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-3 sm:gap-4">
+        <div className="shrink-0 text-center">
           <h2 className="text-2xl sm:text-3xl">{d.lastCourse ? 'Last course. Everything’s double!' : `Round ${d.round} of ${d.totalRounds}`}</h2>
           {peek && !revealing && (
             <p className="mt-1 flex items-center justify-center gap-1.5 font-semibold text-on-table-soft">
@@ -129,7 +129,7 @@ function Table({ s, d }: { s: RoomSnapshot; d: DibsSnapshot }) {
             </p>
           )}
         </div>
-        <ul aria-label="Dishes" className={`grid w-full max-w-5xl place-items-center gap-x-2 gap-y-4 sm:gap-x-8 ${d.dishes.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : d.dishes.length === 5 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3'}`}>
+        <ul aria-label="Dishes" className={`grid min-h-0 w-full max-w-5xl flex-1 content-center place-items-center gap-x-2 gap-y-4 [container-type:size] sm:gap-x-8 ${d.dishes.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : d.dishes.length === 5 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3'}`}>
           {d.dishes.map((dish, i) => (
             <DishSpot
               key={dish.id} s={s} d={d} dish={dish} i={i} chosen={chosen === dish.id}
@@ -181,7 +181,7 @@ function DishSpot({ s, d, dish, i, chosen, now, done, onChoose }: {
         aria-label={`${dish.covered && showCovered ? 'Covered dish' : dish.food}, ${v === null ? 'value unknown' : `${v} points`}${callers.length ? `, called by ${callers.map((c) => s.players.find((p) => p.id === c.id)?.name).join(' and ')}` : ''}`}
         className="group relative flex w-full flex-col items-center gap-1 rounded-3xl disabled:cursor-default"
       >
-        <motion.span className="relative block w-full max-w-[min(88%,25vh)]" animate={{ scale: chosen ? 1.07 : 1, y: chosen ? -6 : 0 }} whileHover={open ? { y: -6 } : undefined} whileTap={open ? { scale: 0.94 } : undefined} transition={BOUNCE}>
+        <motion.span className={`relative block w-full ${d.dishes.length === 6 ? 'max-w-[min(88%,calc(50cqh_-_2.5rem))]' : 'max-w-[min(88%,25vh)]'}`} animate={{ scale: chosen ? 1.07 : 1, y: chosen ? -6 : 0 }} whileHover={open ? { y: -6 } : undefined} whileTap={open ? { scale: 0.94 } : undefined} transition={BOUNCE}>
           <Plate className={`w-full transition-shadow ${chosen ? 'outline-5 outline-offset-4 outline-accent' : ''}`}>
             {!done && (
               <motion.span className="relative w-[70%]" animate={now ? { rotate: [0, -8, 8, -5, 0], scale: [1, 1.14, 1] } : {}} transition={{ duration: 0.45 }}>

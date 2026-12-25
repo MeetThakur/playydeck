@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "client/src/screens/fine/fine.css"
+        ],
+        "createdAt": "2026-12-24T23:55:07.677Z",
+        "reason": "agent decided: line 29 is the round brass porthole; the flagged inset shadow is its bottom rim shading, and the file has no side borders"
+      }
+    ]
+  }
+}

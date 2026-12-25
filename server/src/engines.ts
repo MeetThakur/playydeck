@@ -3,9 +3,13 @@ import {
   BATTLESHIP_MAX_PLAYERS,
   DIBS_MAX_PLAYERS,
   ErrorCode,
+  FINE_MAX_PLAYERS,
   FORGERY_MAX_PLAYERS,
+  HANGON_MAX_PLAYERS,
   MAX_PLAYERS,
+  PIVOT_MAX_PLAYERS,
   RANKPANIC_MAX_PLAYERS,
+  SHOVE_MAX_PLAYERS,
   STORYCHAIN_MAX_PLAYERS,
   type GameType,
   type RoomSnapshot,
@@ -16,6 +20,12 @@ import { createDibsRoom, dibsBot, nextDibsDeadline, reduceDibs, snapshotForDibs,
 import { createRoom, nextDeadline, reduce, snapshotFor, type GameState } from './game/index.js';
 import { createForgeryRoom, reduceForgery, snapshotForForgery, type ForgeryState } from './forgery/engine.js';
 import { createRankPanicRoom, nextRankPanicDeadline, reduceRankPanic, snapshotForRankPanic, type RankPanicState } from './rankpanic/engine.js';
+import { createFineRoom, nextFineDeadline, reduceFine, snapshotForFine, type FineState } from './fine/engine.js';
+import { shoveBot } from './shove/bot.js';
+import { createShoveRoom, nextShoveDeadline, reduceShove, snapshotForShove, type ShoveState } from './shove/engine.js';
+import { HANGON_LIVE, createHangOnRoom, reduceHangOn, snapshotForHangOn, type HangOnState } from './hangon/engine.js';
+import type { LiveGame } from './live.js';
+import { PIVOT_LIVE, createPivotRoom, reducePivot, snapshotForPivot, type PivotState } from './pivot/engine.js';
 import { nextTableDeadline } from './table.js';
 import { createStorychainRoom, nextStorychainDeadline, reduceStorychain, snapshotForStorychain, type StorychainGameState } from './storychain/index.js';
 
@@ -71,6 +81,8 @@ export interface Engine {
   winners(state: BaseState): string[] | null;
   /** The next move for a server-played seat. Missing when the game has no bots. */
   bot?(state: BaseState, botId: string, rng: () => number, actionId: string): { action: EngineAction; delayMs: number } | null;
+  /** Set when the game moves by itself, many times a second. */
+  live?: LiveGame<BaseState>;
 }
 
 interface Typed<S> {
@@ -83,6 +95,7 @@ interface Typed<S> {
   expiry?(state: S, now: number): EngineAction | null;
   winners(state: S): string[] | null;
   bot?(state: S, botId: string, rng: () => number, actionId: string): { action: object; delayMs: number } | null;
+  live?: LiveGame<S>;
 }
 
 /** Erases a game's own types at the one place where the socket layer meets it. */
@@ -167,6 +180,23 @@ export const ENGINES: Record<GameType, Engine> = {
     nextDeadline: nextRankPanicDeadline,
     winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
   }),
+  shove: define<ShoveState>({
+    maxPlayers: SHOVE_MAX_PLAYERS,
+    create: createShoveRoom,
+    reduce: (s, a, ctx) => reduceShove(s, a, ctx),
+    snapshot: snapshotForShove,
+    nextDeadline: nextShoveDeadline,
+    winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
+    bot: shoveBot,
+  }),
+  fine: define<FineState>({
+    maxPlayers: FINE_MAX_PLAYERS,
+    create: createFineRoom,
+    reduce: (s, a, ctx) => reduceFine(s, a, ctx),
+    snapshot: snapshotForFine,
+    nextDeadline: nextFineDeadline,
+    winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
+  }),
   forgery: define<ForgeryState>({
     maxPlayers: FORGERY_MAX_PLAYERS,
     create: createForgeryRoom,
@@ -174,6 +204,27 @@ export const ENGINES: Record<GameType, Engine> = {
     snapshot: snapshotForForgery,
     nextDeadline: nextTableDeadline,
     winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
+  }),
+  pivot: define<PivotState>({
+    maxPlayers: PIVOT_MAX_PLAYERS,
+    create: createPivotRoom,
+    reduce: (s, a, ctx) => reducePivot(s, a, ctx),
+    snapshot: snapshotForPivot,
+    nextDeadline: nextTableDeadline,
+    winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
+    // Bots have no turns to take here; they steer, like everybody else.
+    bot: () => null,
+    live: PIVOT_LIVE,
+  }),
+  hangon: define<HangOnState>({
+    maxPlayers: HANGON_MAX_PLAYERS,
+    create: createHangOnRoom,
+    reduce: (s, a, ctx) => reduceHangOn(s, a, ctx),
+    snapshot: snapshotForHangOn,
+    nextDeadline: nextTableDeadline,
+    winners: (s) => (s.phase === 'GAME_OVER' ? s.winnerIds : null),
+    bot: () => null,
+    live: HANGON_LIVE,
   }),
 };
 

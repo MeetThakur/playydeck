@@ -210,6 +210,22 @@ describe('Battleship volleys and what each player may see', () => {
 });
 
 describe('Battleship placement', () => {
+  it('keeps the winning fleet after the winner leaves and clears it for the rematch', () => {
+    const t = new Table(2).battle().sink('p1', 'p2', ...ALL);
+    const result = t.view('p2');
+    t.do({ type: 'leave', playerId: 'p1' });
+    expect(t.s.players.map((p) => p.id)).toEqual(['p2']);
+    expect(t.view('p2').players).toEqual([
+      { ...result.players[0], connected: false, isHost: false },
+      { ...result.players[1], isHost: true },
+    ]);
+    expect(t.view('p2').winnerId).toBe('p1');
+    t.do({ type: 'return_to_lobby', playerId: 'p2' });
+    t.do({ type: 'join', playerId: 'p3', name: 'p3', token: 't' });
+    t.do({ type: 'start_game', playerId: 'p2' });
+    expect(t.view('p2').players.map((p) => p.ships)).toEqual([[], []]);
+  });
+
   it('gives everyone 90 seconds, then places the missing fleets', () => {
     const t = new Table(3).start().place('p1');
     expect(nextBattleshipDeadline(t.s)).toBe(1000 + 90_000);

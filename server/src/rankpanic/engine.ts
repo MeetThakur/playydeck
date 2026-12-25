@@ -19,6 +19,7 @@ export interface RankPanicState extends TableState<RankPlayer> {
   queue: string[];
   totalRounds: number;
   subjectId: string | null;
+  promptId: number;
   prompt: RankPrompt | null;
   dealt: number[];
   /** Prompts for this game, and the built-in ones already used tonight. */
@@ -43,7 +44,7 @@ export const pointsFor = (pairs: number): number =>
 export function createRankPanicRoom(a: { code: string; hostId: string; hostName: string; hostToken: string; now: number; graceMs: number }): RankPanicState {
   return {
     ...emptyTable(a), settings: { ...DEFAULT_RANKPANIC_SETTINGS }, queue: [], totalRounds: 0, subjectId: null, prompt: null, dealt: [],
-    deck: [], usedTitles: [], reveal: null, reads: [],
+    promptId: 0, deck: [], usedTitles: [], reveal: null, reads: [],
     players: [{ ...newSeat([], a.hostId, a.hostName, a.hostToken), order: null, locked: false }],
   };
 }
@@ -70,6 +71,7 @@ function nextRound(s: RankPanicState, ctx: TableCtx, ev: TableEvent[]): void {
   s.queue = s.queue.slice(at + 1);
   s.totalRounds = s.round + 1 + s.queue.length;
   s.round += 1;
+  s.promptId += 1;
   s.phase = 'RANK';
   s.prompt = draw(s, ctx);
   s.dealt = shuffle(ctx.rng, [0, 1, 2, 3, 4]);
@@ -143,6 +145,7 @@ export const reduceRankPanic = tableReducer<RankPanicState, RankPlayer>({
         return;
       case 'rankpanic_order':
         if (s.phase !== 'RANK') refuse(ErrorCode.WRONG_PHASE, 'This one is already decided.');
+        if (a.promptId !== s.promptId) return 'quiet';
         me.order = a.order;
         me.afk = false;
         if (me.locked === a.locked && !a.locked) return 'quiet';
@@ -220,6 +223,7 @@ export function snapshotForRankPanic(s: RankPanicState, viewerId: string, now: n
       phase: s.phase as RankPanicSnapshot['phase'],
       settings: { ...s.settings, custom: viewerId === s.hostId ? s.settings.custom : [] },
       customCount: s.settings.custom.length,
+      promptId: s.promptId,
       round: s.round,
       totalRounds: s.totalRounds,
       subjectId: playing ? s.subjectId : null,

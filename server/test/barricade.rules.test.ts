@@ -80,6 +80,30 @@ describe('Barricade rooms', () => {
 });
 
 describe('Barricade when people come and go', () => {
+  it('lets the first returning guest move after the host leaves everyone offline', () => {
+    const t = started(['a', 'b', 'c'], { turnTimeoutSec: null });
+    t.ok({ type: 'disconnect', playerId: 'b' });
+    t.ok({ type: 'disconnect', playerId: 'c' });
+    t.ok({ type: 'leave', playerId: 'a' });
+    t.ok({ type: 'reconnect', playerId: 'c' });
+    t.ok({ type: 'reconnect', playerId: 'b' });
+    expect(t.s.activeId).toBe('c');
+    t.move('c', 9, 5);
+    expect(t.s.activeId).toBe('b');
+  });
+
+  it('checks whether the next pawn can move after the departing pawn is gone', () => {
+    const t = started(['a', 'b', 'c']);
+    t.p('a').position = { x: 1, y: 0 };
+    t.p('b').position = { x: 0, y: 0 };
+    t.p('b').barricadesRemaining = 0;
+    t.p('c').position = { x: 2, y: 0 };
+    t.s.walls = [{ x: 0, y: 0, orientation: 'h', placedBy: 'c' }];
+    t.ok({ type: 'leave', playerId: 'a' });
+    expect(t.s.activeId).toBe('b');
+    t.move('b', 1, 0);
+  });
+
   it('passes the turn to the next seat, not back to the first', () => {
     for (const type of ['leave', 'disconnect']) {
       const t = started(['a', 'b', 'c', 'd']);

@@ -26,7 +26,9 @@ function GalleryWall({ s, d, inspect, verdict, landed }: {
   s: RoomSnapshot; d: ForgerySnapshot; inspect?: (id: string) => void; verdict?: boolean; landed?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
-  const count = d.players.length;
+  const seats = d.reveal?.players ?? d.players;
+  const artist = (id: string) => playerById(s, id) ?? d.reveal?.players?.find((p) => p.id === id);
+  const count = seats.length;
   // Phones are tall and desktops are wide, so the same paintings hang differently.
   const narrow = useMedia('(max-width: 639px)');
   const cols = narrow ? (count <= 4 ? 2 : 3) : count <= 3 ? count : count === 4 ? 4 : count <= 6 ? 3 : 4;
@@ -37,8 +39,8 @@ function GalleryWall({ s, d, inspect, verdict, landed }: {
         gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
         '--painting': `clamp(34px, min(calc((100cqw - ${(cols - 1) * 16}px)/${cols}), calc((100cqh - ${rows * 56}px)/${rows})), 420px)`,
       } as CSSProperties}>
-        {d.players.map((seat) => {
-          const p = playerById(s, seat.id);
+        {seats.map((seat) => {
+          const p = artist(seat.id);
           if (!p) return null;
           const mine = p.id === s.youId;
           const fake = verdict && d.reveal?.forgerId === p.id;
@@ -52,9 +54,9 @@ function GalleryWall({ s, d, inspect, verdict, landed }: {
             className={`relative aspect-square w-full ${FRAME}`}>
             <div className="size-full overflow-hidden rounded-[3%]"><Drawing strokes={seat.drawing ?? []}/></div>
             {fake ? <StampMark/> : d.phase === 'VOTE' && d.yourVote === p.id ? <StampMark vote/> : null}
-            {voters.length > 0 && <div className="absolute inset-x-0 bottom-0 flex justify-center -space-x-1.5" role="group" aria-label={`Votes from ${voters.map((v) => nameOf(s, v.voterId)).join(', ')}`}>
+            {voters.length > 0 && <div className="absolute inset-x-0 bottom-0 flex justify-center -space-x-1.5" role="group" aria-label={`Votes from ${voters.map((v) => artist(v.voterId)?.name).join(', ')}`}>
               {voters.map((v) => {
-                const voter = playerById(s, v.voterId);
+                const voter = artist(v.voterId);
                 return voter && <span key={v.voterId} title={voter.name}><Piece color={voter.color} size={voters.length > 4 ? 15 : 21} mood="sus"/></span>;
               })}
             </div>}

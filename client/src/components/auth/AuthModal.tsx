@@ -138,11 +138,11 @@ export function AuthModal() {
             id="auth-password"
             type="password"
             required
-            minLength={4}
+            minLength={tab === 'signup' ? 8 : undefined}
             autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 4 characters"
+            placeholder={tab === 'signup' ? 'At least 8 characters' : 'Your password'}
             className="field"
           />
         </div>

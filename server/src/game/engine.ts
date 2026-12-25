@@ -113,7 +113,10 @@ export function nextDeadline(state: GameState): number | null {
   const times: number[] = [];
   if (state.timer?.deadline != null) times.push(state.timer.deadline);
   for (const p of state.players) {
-    if (!p.connected && p.disconnectedAt !== null) times.push(p.disconnectedAt + state.graceMs);
+    if (p.connected || p.disconnectedAt === null) continue;
+    const deadline = p.disconnectedAt + state.graceMs;
+    // Every successful transition sweeps through lastActivity. Later turns still check isExpired.
+    if (deadline > state.lastActivity) times.push(deadline);
   }
   return times.length ? Math.min(...times) : null;
 }

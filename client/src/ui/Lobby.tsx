@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bot, Crown, Link as LinkIcon, Shuffle, X } from 'lucide-react';
-import { BOT_GAMES, DIBS_MAX_PLAYERS, BARRICADE_MAX_PLAYERS, BATTLESHIP_MAX_PLAYERS, MAX_PLAYERS, FORGERY_MAX_PLAYERS, FORGERY_MIN_PLAYERS, RANKPANIC_MAX_PLAYERS, RANKPANIC_MIN_PLAYERS, STORYCHAIN_MAX_PLAYERS, type GameType, type PlayerColor, type PlayerSnapshot, type RoomSnapshot } from '@whoami/shared';
+import { BOT_GAMES, BOT_NAMES, DIBS_MAX_PLAYERS, BARRICADE_MAX_PLAYERS, BATTLESHIP_MAX_PLAYERS, MAX_PLAYERS, FORGERY_MAX_PLAYERS, FORGERY_MIN_PLAYERS, RANKPANIC_MAX_PLAYERS, RANKPANIC_MIN_PLAYERS, SHOVE_MAX_PLAYERS, FINE_MAX_PLAYERS, HANGON_MAX_PLAYERS, HANGON_MIN_PLAYERS, PIVOT_MAX_PLAYERS, PIVOT_MIN_PLAYERS, STORYCHAIN_MAX_PLAYERS, type GameType, type PlayerColor, type PlayerSnapshot, type RoomSnapshot } from '@whoami/shared';
 import { ConfirmButton, CopyButton, Sheet } from '../components/ui';
 import { play } from '../lib/sound';
 import { useGame } from '../lib/store';
@@ -12,14 +12,24 @@ import { Piece, nativeShape } from './Piece';
 import { Scene } from './Scene';
 import { GAME_NAMES, TopBar } from './Stage';
 
-export const GAMES: { id: GameType; min: number; max: number; pitch: string }[] = [
-  { id: 'dibs', min: 2, max: DIBS_MAX_PLAYERS, pitch: 'Call it out loud. Then decide if you meant it.' },
-  { id: 'forgery', min: FORGERY_MIN_PLAYERS, max: FORGERY_MAX_PLAYERS, pitch: 'Draw it from memory. One of you never saw it.' },
-  { id: 'rankpanic', min: RANKPANIC_MIN_PLAYERS, max: RANKPANIC_MAX_PLAYERS, pitch: 'How well do you know your friends’ terrible taste?' },
-  { id: 'barricade', min: 2, max: BARRICADE_MAX_PLAYERS, pitch: 'Race to the crown and wall off everyone else.' },
-  { id: 'battleship', min: 2, max: BATTLESHIP_MAX_PLAYERS, pitch: 'Hide your fleet. Sink everybody’s.' },
-  { id: 'blindspot', min: 2, max: MAX_PLAYERS, pitch: 'Everyone can see who you are, except you.' },
-  { id: 'storychain', min: 2, max: STORYCHAIN_MAX_PLAYERS, pitch: 'Write a story together and smuggle in a word.' },
+export type GameKind = 'team' | 'talk' | 'think';
+export const KINDS: { id: GameKind; label: string }[] = [
+  { id: 'team', label: 'On one team' },
+  { id: 'talk', label: 'Talk and bluff' },
+  { id: 'think', label: 'Outplay them' },
+];
+export const GAMES: { id: GameType; kind: GameKind; min: number; max: number; pitch: string }[] = [
+  { id: 'pivot', kind: 'team', min: PIVOT_MIN_PLAYERS, max: PIVOT_MAX_PLAYERS, pitch: 'One sofa. All of you carrying it. Mind the vase.' },
+  { id: 'hangon', kind: 'team', min: HANGON_MIN_PLAYERS, max: HANGON_MAX_PLAYERS, pitch: 'One rope, one mountain. If you let go, they all feel it.' },
+  { id: 'fine', kind: 'team', min: 2, max: FINE_MAX_PLAYERS, pitch: 'One sinking submarine. Everyone has somebody else’s instructions.' },
+  { id: 'storychain', kind: 'team', min: 2, max: STORYCHAIN_MAX_PLAYERS, pitch: 'Write a story together and smuggle in a word.' },
+  { id: 'dibs', kind: 'talk', min: 2, max: DIBS_MAX_PLAYERS, pitch: 'Call it out loud. Then decide if you meant it.' },
+  { id: 'forgery', kind: 'talk', min: FORGERY_MIN_PLAYERS, max: FORGERY_MAX_PLAYERS, pitch: 'Draw it from memory. One of you never saw it.' },
+  { id: 'rankpanic', kind: 'talk', min: RANKPANIC_MIN_PLAYERS, max: RANKPANIC_MAX_PLAYERS, pitch: 'How well do you know your friends’ terrible taste?' },
+  { id: 'blindspot', kind: 'talk', min: 2, max: MAX_PLAYERS, pitch: 'Everyone can see who you are, except you.' },
+  { id: 'shove', kind: 'think', min: 2, max: SHOVE_MAX_PLAYERS, pitch: 'Aim in secret. Launch together. Don’t fall off.' },
+  { id: 'barricade', kind: 'think', min: 2, max: BARRICADE_MAX_PLAYERS, pitch: 'Race to the crown and wall off everyone else.' },
+  { id: 'battleship', kind: 'think', min: 2, max: BATTLESHIP_MAX_PLAYERS, pitch: 'Hide your fleet. Sink everybody’s.' },
 ];
 export const gameInfo = (id: GameType) => GAMES.find((g) => g.id === id)!;
 export const seatsText = (id: GameType) => `${gameInfo(id).min} to ${gameInfo(id).max} players`;
@@ -31,22 +41,21 @@ function SwitchGame({ s, onClose }: { s: RoomSnapshot; onClose: () => void }) {
     <Sheet title="Switch game" onClose={onClose} wide>
       <h2 className="text-3xl">What are we playing?</h2>
       <p className="mt-1 text-on-table-soft">Everyone stays in the room.</p>
-      <ul className="mt-5 grid gap-2">
+      <ul className="mt-5 grid gap-2 sm:grid-cols-2">
         {GAMES.map((g) => {
           const full = people > g.max;
           return (
             <li key={g.id}>
               <button
                 type="button" data-table={g.id} disabled={full || g.id === s.gameType}
-                className="cloth flex w-full items-center gap-4 overflow-hidden rounded-3xl py-3 pl-3 pr-5 text-left text-on-table transition-transform hover:enabled:scale-[1.015] disabled:opacity-50"
+                className="cloth flex h-full w-full items-center gap-3 overflow-hidden rounded-3xl py-3 pl-3 pr-4 text-left text-on-table transition-transform hover:enabled:scale-[1.015] disabled:opacity-50"
                 onClick={() => { play('whoosh'); client.changeGame(g.id); onClose(); }}
               >
-                <span className="size-16 shrink-0"><Scene game={g.id} still /></span>
+                <span className="size-14 shrink-0"><Scene game={g.id} still /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-display text-2xl leading-tight">{GAME_NAMES[g.id]}</span>
-                  <span className="block text-sm text-on-table-soft">{full ? `Only seats ${g.max}` : g.pitch}</span>
+                  <span className="block font-display text-xl leading-tight">{GAME_NAMES[g.id]}</span>
+                  <span className="block text-sm leading-snug text-on-table-soft">{g.id === s.gameType ? 'Playing now' : full ? `Only seats ${g.max}` : g.pitch}</span>
                 </span>
-                {g.id === s.gameType && <span className="text-sm font-bold">Playing now</span>}
               </button>
             </li>
           );
@@ -81,7 +90,7 @@ function LobbySeat({ s, p, isHost }: { s: RoomSnapshot; p: PlayerSnapshot; isHos
     >
       {you ? (
         <CharacterButton
-          look={{ color: p.color as PlayerColor, shape: s.looks?.[p.id]?.shape ?? nativeShape(p.color), hat: s.looks?.[p.id]?.hat ?? 'none' }}
+          look={{ color: p.color as PlayerColor, shape: s.looks?.[p.id]?.shape ?? nativeShape(p.color), hat: s.looks?.[p.id]?.hat ?? 'none', extra: s.looks?.[p.id]?.extra ?? 'none' }}
           onChange={(look) => client.setLook(look)} size={76} crown={champion}
           taken={new Set(s.players.filter((x) => x.id !== p.id).map((x) => x.color))}
         />
@@ -125,7 +134,9 @@ export function LobbyStage({ s, rules, settings, summary, blocker, children }: {
   const free = g.max - s.players.length;
   const short = g.min - s.players.length;
   const why = short > 0 ? `Waiting for ${short === 1 ? 'one more player' : `${short} more players`}` : (blocker ?? null);
-  const canBot = isHost && free > 0 && (BOT_GAMES as readonly string[]).includes(s.gameType);
+  const names = new Set(s.players.map((p) => p.name.toLowerCase()));
+  const canBot = isHost && free > 0 && (BOT_GAMES as readonly string[]).includes(s.gameType)
+    && BOT_NAMES.some((name) => !names.has(name.toLowerCase()));
 
   return (
     <div className="cloth flex min-h-dvh flex-col">

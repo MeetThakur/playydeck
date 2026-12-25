@@ -104,13 +104,24 @@ describe('smuggled words', () => {
     expect(t.s.sentences.map((l) => l.word)).not.toContain(first);
   });
 
-  it('keeps the word out of every event', () => {
-    const t = playing(['a', 'b']);
+  it('keeps the entire line out of room events in Pass the note', () => {
+    const t = playing(['a', 'b'], { mode: 'pass_the_note' });
     const [submitted, turn] = t.write();
-    expect(submitted).toMatchObject({ type: 'storychain_sentence_submitted' });
-    expect((submitted as { sentence: object }).sentence).not.toHaveProperty('word');
-    expect((submitted as { sentence: object }).sentence).not.toHaveProperty('spottedBy');
+    expect(submitted).toEqual({ type: 'storychain_sentence_submitted' });
     expect(JSON.stringify(turn)).not.toContain(t.s.word!);
+  });
+
+  it('gives the same writing turn a fresh draft key on a timer-free rematch', () => {
+    const t = playing(['a', 'b'], { turnTimeoutSec: null });
+    const first = t.view('a');
+    expect(first.gameId).toBeTruthy();
+    while (t.s.phase === StorychainPhase.PLAYING) t.act('skip_turn', 'a');
+    t.act('restart_game', 'a');
+    const next = t.view('a');
+    expect(next.turnNumber).toBe(first.turnNumber);
+    expect(next.phase).toBe(first.phase);
+    expect(next.gameId).not.toBe(first.gameId);
+    expect(t.view('b').gameId).toBe(next.gameId);
   });
 
   it('goes straight to the reveal without scores when smuggling is off', () => {

@@ -199,11 +199,11 @@ describe('drawing over the wire', () => {
     await vi.waitFor(() => expect(host.snap!.gameType).toBe('rankpanic'));
     host.send('start_game');
     await vi.waitFor(() => expect(host.snap!.phase).toBe('RANK'));
-    host.send('rankpanic_order', { order: [0, 0, 1, 2, 3], locked: true });
+    host.send('rankpanic_order', { promptId: 1, order: [0, 0, 1, 2, 3], locked: true });
     await vi.waitFor(() => expect(host.errors).toEqual(['PAYLOAD_INVALID']));
     for (let round = 1; round <= 3; round++) {
       await vi.waitFor(() => expect(all.every((c) => c.snap!.phase === 'RANK' && c.snap!.rankpanic!.round === round)).toBe(true));
-      for (const c of all) c.send('rankpanic_order', { order: [4, 2, 0, 1, 3], locked: true });
+      for (const c of all) c.send('rankpanic_order', { promptId: c.snap!.rankpanic!.promptId, order: [4, 2, 0, 1, 3], locked: true });
       await vi.waitFor(() => expect(host.snap!.phase).toBe('REVEAL'));
       host.send('next_round');
     }
@@ -230,8 +230,8 @@ describe('choosing a character', () => {
     const [host, guest] = await pair(look('teal'), look('teal', 'halo'));
     expect(colors(guest)[0]).toBe('teal');
     expect(colors(guest)[1]).not.toBe('teal');
-    expect(guest.snap!.looks![guest.snap!.youId]).toEqual({ shape: 'heart', hat: 'halo' });
-    await vi.waitFor(() => expect(host.snap!.looks![guest.snap!.youId]).toEqual({ shape: 'heart', hat: 'halo' }));
+    expect(guest.snap!.looks![guest.snap!.youId]).toEqual({ shape: 'heart', hat: 'halo', extra: 'none' });
+    await vi.waitFor(() => expect(host.snap!.looks![guest.snap!.youId]).toEqual({ shape: 'heart', hat: 'halo', extra: 'none' }));
     expect(colors(host)).toEqual(colors(guest));
   });
 
@@ -255,7 +255,7 @@ describe('choosing a character', () => {
     await vi.waitFor(() => expect(host.snap!.gameType).toBe('barricade'));
     expect(colors(host)).toEqual(['slate', 'amber']);
     expect(host.snap!.barricade!.players.map((p) => p.color)).toEqual(['slate', 'amber']);
-    expect(host.snap!.looks![id]).toEqual({ shape: 'heart', hat: 'tophat' });
+    expect(host.snap!.looks![id]).toEqual({ shape: 'heart', hat: 'tophat', extra: 'none' });
     guest.send('leave_room');
     await vi.waitFor(() => expect(host.snap!.players).toHaveLength(1));
     expect(host.snap!.looks![id]).toBeUndefined();

@@ -83,7 +83,13 @@ function startRound(s: DibsGameState, ctx: DibsCtx): void {
 
   const want = dishCount(s.players.length);
   s.dishes = s.dishes.slice(0, want);
+  const cover = s.settings.coveredDish && s.round >= DIBS_FIRST_COVERED_ROUND;
   const dealt: DishInternal[] = [];
+  if (cover && s.dishes.length === want) {
+    const fresh = deal(s, ctx);
+    s.dishes[want - 1] = fresh;
+    dealt.push(fresh);
+  }
   while (s.dishes.length < want) {
     const d = deal(s, ctx);
     s.dishes.push(d);
@@ -92,7 +98,7 @@ function startRound(s: DibsGameState, ctx: DibsCtx): void {
   // At least one dish worth fighting over.
   if (Math.max(...s.dishes.map((d) => d.value)) < 5 && dealt[0]) dealt[0].value = 5;
 
-  if (s.settings.coveredDish && s.round >= DIBS_FIRST_COVERED_ROUND && dealt.length > 0) {
+  if (cover) {
     const d = pick(ctx.rng, dealt);
     d.covered = true;
     d.value = pick(ctx.rng, COVERED_VALUES);
@@ -134,7 +140,7 @@ function revealAll(s: DibsGameState, ctx: DibsCtx, ev: DibsGameEvent[]): void {
       else p.broke += 1;
     }
   }
-  const hands = s.players.map((p) => ({ playerId: p.id, call: p.call, grab: p.grab }));
+  const hands = s.players.map((p) => ({ playerId: p.id, call: p.call, grab: p.grab, score: p.score }));
   const reveal: NonNullable<DibsGameState['reveal']> = [];
   const eaten = new Set<string>();
   for (const d of s.dishes) {

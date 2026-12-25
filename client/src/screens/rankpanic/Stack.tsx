@@ -10,7 +10,7 @@ export function Slots({ prompt, target, children }: { prompt: RankPrompt; target
   return (
     <section aria-label="Ranking" className="rank-ladder">
       <p className="rank-end"><ChevronUp size={17} aria-hidden="true" />{prompt.top}</p>
-      <div className="relative">
+      <div className="rank-slots">
         <div aria-hidden="true" className="rank-marks">
           {places.map((i) => <div key={i} className={target === i ? 'rank-target' : ''}><span>{i + 1}</span></div>)}
         </div>
@@ -37,8 +37,14 @@ export function SortStack({ prompt, order, locked, onOrder }: {
   };
 
   const locate = (y: number) => {
-    const { top, height } = lane.current!.getBoundingClientRect();
-    return Math.max(0, Math.min(places.length - 1, Math.floor((y - top) / (height / places.length))));
+    const list = lane.current!;
+    const offset = y - list.getBoundingClientRect().top;
+    for (const i of places) {
+      const row = list.children[i] as HTMLElement;
+      const next = list.children[i + 1] as HTMLElement | undefined;
+      if (!next || offset < (row.offsetTop + row.offsetHeight + next.offsetTop) / 2) return i;
+    }
+    return places.length - 1;
   };
 
   return (

@@ -45,6 +45,10 @@ export const GameType = {
   DIBS: 'dibs',
   FORGERY: 'forgery',
   RANKPANIC: 'rankpanic',
+  SHOVE: 'shove',
+  FINE: 'fine',
+  PIVOT: 'pivot',
+  HANGON: 'hangon',
 } as const;
 export type GameType = (typeof GameType)[keyof typeof GameType];
 
@@ -112,6 +116,18 @@ export type RankPanicPhase = (typeof RankPanicPhase)[keyof typeof RankPanicPhase
 
 export const ForgeryPhase = { LOBBY: 'LOBBY', LOOK: 'LOOK', DRAW: 'DRAW', VOTE: 'VOTE', REVEAL: 'REVEAL', GAME_OVER: 'GAME_OVER' } as const;
 export type ForgeryPhase = (typeof ForgeryPhase)[keyof typeof ForgeryPhase];
+
+export const ShovePhase = { LOBBY: 'LOBBY', AIM: 'AIM', LAUNCH: 'LAUNCH', BOUT_END: 'BOUT_END', GAME_OVER: 'GAME_OVER' } as const;
+export type ShovePhase = (typeof ShovePhase)[keyof typeof ShovePhase];
+
+export const FinePhase = { LOBBY: 'LOBBY', BRIEFING: 'BRIEFING', DIVE: 'DIVE', BREATHER: 'BREATHER', ACCUSE: 'ACCUSE', GAME_OVER: 'GAME_OVER' } as const;
+export type FinePhase = (typeof FinePhase)[keyof typeof FinePhase];
+
+export const PivotPhase = { LOBBY: 'LOBBY', BRIEFING: 'BRIEFING', RUN: 'RUN', DELIVERED: 'DELIVERED', GAME_OVER: 'GAME_OVER' } as const;
+export type PivotPhase = (typeof PivotPhase)[keyof typeof PivotPhase];
+
+export const HangOnPhase = { LOBBY: 'LOBBY', BRIEFING: 'BRIEFING', RUN: 'RUN', RESCUE: 'RESCUE', GAME_OVER: 'GAME_OVER' } as const;
+export type HangOnPhase = (typeof HangOnPhase)[keyof typeof HangOnPhase];
 
 export const ErrorCode = {
   WRONG_PHASE: 'WRONG_PHASE',

@@ -68,6 +68,40 @@
   --on-table: light-dark(#04302c, #e6fbf7);
   --on-table-soft: light-dark(#14534d, #9fd8cf);
 }
+[data-table="shove"] {
+  --table: light-dark(#cfe45a, #44500f);
+  --table-deep: light-dark(#b2c93a, #333d08);
+  --table-lite: light-dark(#e0f07f, #59681a);
+  --on-table: light-dark(#262d02, #f8fde0);
+  --on-table-soft: light-dark(#46510d, #d0dd8e);
+  --accent: light-dark(#ff6b4a, #ff8a5c);
+  --on-accent: #2b0800;
+}
+[data-table="fine"] {
+  --table: light-dark(#a9b8cc, #26323f);
+  --table-deep: light-dark(#8d9fb7, #1a242e);
+  --table-lite: light-dark(#c5d1e0, #374757);
+  --on-table: light-dark(#141d29, #eef4fb);
+  --on-table-soft: light-dark(#36455a, #b3c3d5);
+}
+[data-table="pivot"] {
+  --table: light-dark(#f2c9a1, #5b3a24);
+  --table-deep: light-dark(#e2ae7c, #452a18);
+  --table-lite: light-dark(#f9dcc0, #744d33);
+  --on-table: light-dark(#38200e, #fff2e6);
+  --on-table-soft: light-dark(#664126, #e5bf9f);
+  --accent: light-dark(#2f7de1, #7db6ff);
+  --on-accent: light-dark(#ffffff, #04214a);
+}
+[data-table="hangon"] {
+  --table: light-dark(#a8dcf0, #1c3557);
+  --table-deep: light-dark(#7fc4e0, #132743);
+  --table-lite: light-dark(#d3effa, #2a4a75);
+  --on-table: light-dark(#0b2a3d, #eef8ff);
+  --on-table-soft: light-dark(#2b5269, #b1cbe6);
+  --accent: light-dark(#ff7a2f, #ffa052);
+  --on-accent: #2e1000;
+}
 /* Derived per table, so they must be computed wherever a table is set. */
 :root, [data-table] {
   --tray: light-dark(color-mix(in oklab, #fff 93%, var(--table)), color-mix(in oklab, #120d14 78%, var(--table)));
@@ -168,6 +202,25 @@
   --weave: repeating-linear-gradient(90deg, var(--w) 0 3px, transparent 3px 64px);
 }
 
+[data-table="shove"] .cloth, .cloth[data-table="shove"] {
+  --w: color-mix(in oklab, var(--table-deep) 45%, transparent);
+  --weave: repeating-radial-gradient(circle at 50% 50%, transparent 0 58px, var(--w) 58px 62px, transparent 62px 120px);
+}
+[data-table="fine"] .cloth, .cloth[data-table="fine"] {
+  --w: color-mix(in oklab, var(--table-deep) 60%, transparent);
+  --weave: radial-gradient(circle at 12px 12px, var(--w) 4px, transparent 4.5px), repeating-linear-gradient(0deg, transparent 0 158px, var(--w) 158px 160px);
+  background-size: auto, 160px 160px, auto;
+}
+
+[data-table="pivot"] .cloth, .cloth[data-table="pivot"] {
+  --w: color-mix(in oklab, var(--table-deep) 42%, transparent);
+  --weave: repeating-linear-gradient(0deg, transparent 0 46px, var(--w) 46px 48px), repeating-linear-gradient(90deg, transparent 0 190px, var(--w) 190px 192px);
+}
+[data-table="hangon"] .cloth, .cloth[data-table="hangon"] {
+  --w: color-mix(in oklab, var(--table-deep) 42%, transparent);
+  --weave: repeating-linear-gradient(135deg, transparent 0 70px, var(--w) 70px 74px, transparent 74px 130px);
+}
+
 /* Lacquered controls: a lip along the bottom edge that flattens when pressed. */
 @utility btn {
   @apply inline-flex min-h-12 select-none items-center justify-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-bold leading-tight;
@@ -180,6 +233,7 @@
 }
 @utility btn-primary { @apply btn; background: var(--accent); color: var(--on-accent); }
 @utility btn-secondary { @apply btn; background: var(--tray-2); color: var(--on-table); --lip: color-mix(in oklab, var(--on-table) 14%, transparent); }
+@utility text-no { color: light-dark(#b52c18, var(--no)); }
 @utility btn-danger { @apply btn; background: var(--no); color: #fff; }
 @utility btn-lg { @apply min-h-14 px-7 text-lg; }
 @utility btn-ghost {

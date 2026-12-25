@@ -10,6 +10,9 @@ import {
   DIBS_FOODS,
   DIBS_LINES,
   EMOTES,
+  EXTRAS,
+  FINE_DIAL_MAX,
+  FINE_HAZARDS,
   FORGERY_CANVAS,
   FORGERY_DRAW_OPTIONS,
   FORGERY_INKS,
@@ -25,6 +28,8 @@ import {
   RANKPANIC_MAX_TITLE,
   RANKPANIC_OPTIONS,
   RANKPANIC_TIMEOUT_OPTIONS,
+  SHOVE_SHAPES,
+  SHOVE_TABLE,
   MAX_GUESS_LENGTH,
   MAX_ITEM_LENGTH,
   MAX_LIST_NAME_LENGTH,
@@ -44,11 +49,15 @@ import {
   BattleshipPhase,
   DibsPhase,
   DibsResult,
+  FinePhase,
+  HangOnPhase,
+  PivotPhase,
   ForgeryPhase,
   GameType,
   RankPanicPhase,
   Phase,
   RoundEndReason,
+  ShovePhase,
   SkipReason,
   StorychainPhase,
   TimeoutAction,
@@ -72,6 +81,10 @@ export const DibsPhaseSchema = z.enum(values(DibsPhase));
 export const DibsResultSchema = z.enum(values(DibsResult));
 export const RankPanicPhaseSchema = z.enum(values(RankPanicPhase));
 export const ForgeryPhaseSchema = z.enum(values(ForgeryPhase));
+export const ShovePhaseSchema = z.enum(values(ShovePhase));
+export const FinePhaseSchema = z.enum(values(FinePhase));
+export const PivotPhaseSchema = z.enum(values(PivotPhase));
+export const HangOnPhaseSchema = z.enum(values(HangOnPhase));
 export const AnyPhaseSchema = z.union([
   PhaseSchema,
   BarricadePhaseSchema,
@@ -80,6 +93,10 @@ export const AnyPhaseSchema = z.union([
   DibsPhaseSchema,
   RankPanicPhaseSchema,
   ForgeryPhaseSchema,
+  ShovePhaseSchema,
+  FinePhaseSchema,
+  PivotPhaseSchema,
+  HangOnPhaseSchema,
 ]);
 
 const literalUnion = <T extends readonly (number | null)[]>(opts: T) =>
@@ -338,6 +355,7 @@ export const StorychainSentenceSchema = z.object({
 export type StorychainSentence = z.infer<typeof StorychainSentenceSchema>;
 
 export const StorychainSnapshotSchema = z.object({
+  gameId: z.string().optional(),
   phase: StorychainPhaseSchema,
   settings: StorychainSettingsSchema,
   currentTurnPlayerId: z.string().nullable(),
@@ -471,6 +489,7 @@ export const RankOrderSchema = z
   .refine((o) => new Set(o).size === RANKPANIC_OPTIONS, 'Every option needs its own place');
 
 export const RankPanicSnapshotSchema = z.object({
+  promptId: z.number().int().optional(),
   phase: RankPanicPhaseSchema,
   settings: RankPanicSettingsSchema,
   customCount: z.number().int(),
@@ -573,6 +592,7 @@ export const ForgerySnapshotSchema = z.object({
     .object({
       forgerId: z.string(),
       caught: z.boolean(),
+      players: z.array(z.object({ id: z.string(), name: z.string(), color: z.string(), drawing: z.array(ForgeryStrokeSchema) })).optional(),
       votes: z.array(z.object({ voterId: z.string(), suspectId: z.string() })),
       points: z.array(z.object({ playerId: z.string(), delta: z.number().int() })),
       peekedAt: z.array(z.string()),
@@ -583,6 +603,234 @@ export const ForgerySnapshotSchema = z.object({
   timer: clock,
 });
 export type ForgerySnapshot = z.infer<typeof ForgerySnapshotSchema>;
+
+// ---------- Shove ----------
+
+export const ShoveSettingsSchema = z.object({
+  bouts: z.union([z.literal(1), z.literal(3), z.literal(5)]),
+  aimSec: z.union([z.literal(8), z.literal(12), z.literal(20)]),
+});
+export type ShoveSettings = z.infer<typeof ShoveSettingsSchema>;
+export const ShoveSettingsPatchSchema = ShoveSettingsSchema.partial().strict();
+export type ShoveSettingsPatch = z.infer<typeof ShoveSettingsPatchSchema>;
+export const DEFAULT_SHOVE_SETTINGS: ShoveSettings = { bouts: 3, aimSec: 12 };
+
+/** `size` is the radius, or half the side of a square. `hole` is the radius of a donut's middle. */
+export const ShoveTableSchema = z.object({
+  shape: z.enum(SHOVE_SHAPES),
+  size: z.number(),
+  hole: z.number(),
+  bumpers: z.array(z.object({ x: z.number(), y: z.number(), r: z.number() })),
+});
+export type ShoveTable = z.infer<typeof ShoveTableSchema>;
+
+/** Degrees clockwise from "right" (as on screen, where y points down), and strength in percent. 0 stays put. */
+export const ShoveAimSchema = z.object({ angle: z.number().int().min(0).max(359), power: z.number().int().min(0).max(100) });
+export type ShoveAim = z.infer<typeof ShoveAimSchema>;
+const spot = z.object({ x: z.number(), y: z.number() });
+
+/** One launch, already worked out by the server. Clients just play it back. */
+export const ShoveReplaySchema = z.object({
+  id: z.number().int(),
+  /** Player ids, in the order used by `frames`. */
+  ids: z.array(z.string()),
+  aims: z.array(ShoveAimSchema),
+  /** Every SHOVE_FRAME_MS: x0, y0, x1, y1, ... rounded. Somebody who has fallen stays where they went over. */
+  frames: z.array(z.array(z.number().int())),
+  moments: z.array(
+    z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('hit'), at: z.number(), a: z.string(), b: z.string(), x: z.number(), y: z.number(), force: z.number() }),
+      z.object({ kind: z.literal('bumper'), at: z.number(), a: z.string(), x: z.number(), y: z.number(), force: z.number() }),
+      z.object({ kind: z.literal('banana'), at: z.number(), a: z.string(), bananaId: z.string(), x: z.number(), y: z.number() }),
+      /** `by` is whoever touched them last, unless nobody did. `crumbled`: the edge gave way under them afterwards. */
+      z.object({ kind: z.literal('fall'), at: z.number(), a: z.string(), by: z.string().nullable(), x: z.number(), y: z.number(), crumbled: z.boolean() }),
+    ]),
+  ),
+  bananas: z.array(z.object({ id: z.string(), by: z.string(), x: z.number(), y: z.number() })),
+  /** When the last piece stops, in ms. The edge crumbles after this. */
+  stillAt: z.number(),
+});
+export type ShoveReplay = z.infer<typeof ShoveReplaySchema>;
+
+export const ShoveSnapshotSchema = z.object({
+  phase: ShovePhaseSchema,
+  settings: ShoveSettingsSchema,
+  bout: z.number().int(),
+  totalBouts: z.number().int(),
+  turn: z.number().int(),
+  table: ShoveTableSchema,
+  /** What will be left after this launch. During LAUNCH: what is left. */
+  nextTable: ShoveTableSchema,
+  pieceR: z.number(),
+  players: z.array(
+    z.object({ id: z.string(), x: z.number(), y: z.number(), alive: z.boolean(), score: z.number().int(), knocks: z.number().int(), locked: z.boolean() }),
+  ),
+  /** Still lying there from earlier turns. New ones stay secret until the launch. */
+  bananas: z.array(z.object({ id: z.string(), by: z.string(), x: z.number(), y: z.number() })),
+  yourAim: ShoveAimSchema.nullable(),
+  yourBanana: spot.nullable(),
+  replay: ShoveReplaySchema.nullable(),
+  /** BOUT_END: last one(s) standing. */
+  boutWinnerIds: z.array(z.string()),
+  winnerIds: z.array(z.string()),
+  awards: z.array(z.object({ playerId: z.string(), title: z.string(), detail: z.string() })),
+  timer: clock,
+});
+export type ShoveSnapshot = z.infer<typeof ShoveSnapshotSchema>;
+
+// ---------- Everything's Fine ----------
+
+export const FineSettingsSchema = z.object({
+  level: z.enum(['calm', 'normal', 'panic']),
+  /** One of the crew secretly wants the submarine to sink. Needs 4 or more. */
+  stowaway: z.boolean(),
+});
+export type FineSettings = z.infer<typeof FineSettingsSchema>;
+export const FineSettingsPatchSchema = FineSettingsSchema.partial().strict();
+export type FineSettingsPatch = z.infer<typeof FineSettingsPatchSchema>;
+export const DEFAULT_FINE_SETTINGS: FineSettings = { level: 'normal', stowaway: false };
+
+export const FineControlSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['button', 'switch', 'dial']),
+  /** "Soup Valve" */
+  name: z.string(),
+  /** Buttons only: what you do to it. "Tickle" */
+  verb: z.string(),
+  /** switch: 0 or 1. dial: 0 to FINE_DIAL_MAX. button: always 0. */
+  value: z.number().int(),
+});
+export type FineControl = z.infer<typeof FineControlSchema>;
+
+/** Somebody has to do this, and usually it isn't you. */
+export const FineOrderSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['button', 'switch', 'dial']),
+  name: z.string(),
+  verb: z.string(),
+  target: z.number().int(),
+  deadline: z.number(),
+  totalMs: z.number(),
+});
+export type FineOrder = z.infer<typeof FineOrderSchema>;
+
+export const FineSnapshotSchema = z.object({
+  phase: FinePhaseSchema,
+  settings: FineSettingsSchema,
+  dive: z.number().int(),
+  totalDives: z.number().int(),
+  /** 0 to 100. At 0 you all go down. */
+  hull: z.number(),
+  done: z.number().int(),
+  goal: z.number().int(),
+  yourControls: z.array(FineControlSchema),
+  yourOrder: FineOrderSchema.nullable(),
+  /** How the reader's last order ended, for a flourish. */
+  yourLast: z.object({ id: z.string(), ok: z.boolean() }).nullable(),
+  /** Everything has stopped until enough of the crew is back. */
+  waiting: z.boolean(),
+  hazard: z
+    .object({ id: z.number().int(), kind: z.enum(FINE_HAZARDS), until: z.number(), totalMs: z.number(), braced: z.array(z.string()) })
+    .nullable(),
+  players: z.array(z.object({ id: z.string(), done: z.number().int(), missed: z.number().int(), fumbles: z.number().int(), accused: z.boolean() })),
+  /** BREATHER: what happened on the last dive. */
+  report: z.object({ done: z.number().int(), missed: z.number().int(), repaired: z.number() }).nullable(),
+  youAreStowaway: z.boolean(),
+  sabotageReady: z.boolean(),
+  /** Known to all once unmasked, or when it is over. */
+  stowawayId: z.string().nullable(),
+  yourSuspect: z.string().nullable(),
+  /** The result of the last vote. */
+  verdict: z.object({ suspectId: z.string().nullable(), right: z.boolean() }).nullable(),
+  survived: z.boolean(),
+  winnerIds: z.array(z.string()),
+  awards: z.array(z.object({ playerId: z.string(), title: z.string(), detail: z.string() })),
+  timer: clock,
+});
+export type FineSnapshot = z.infer<typeof FineSnapshotSchema>;
+
+// ---------- Live games: Pivot! and Hang On ----------
+// The snapshot carries what changes rarely. Movement arrives separately, many times a second, as `live` frames (see live.ts).
+
+const award = z.object({ playerId: z.string(), title: z.string(), detail: z.string() });
+
+export const PivotSettingsSchema = z.object({ level: z.enum(['careful', 'normal', 'rush']) });
+export type PivotSettings = z.infer<typeof PivotSettingsSchema>;
+export const PivotSettingsPatchSchema = PivotSettingsSchema.partial().strict();
+export type PivotSettingsPatch = z.infer<typeof PivotSettingsPatchSchema>;
+export const DEFAULT_PIVOT_SETTINGS: PivotSettings = { level: 'normal' };
+
+const rect = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
+export const PivotLevelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** World units. PIVOT_CELL to a grid square. */
+  w: z.number(),
+  h: z.number(),
+  walls: z.array(rect),
+  /** Slippery patches. */
+  wet: z.array(rect),
+  /** Where the furniture has to end up. */
+  goal: rect,
+  item: z.enum(['sofa', 'piano', 'bed', 'cake', 'grandad']),
+  /** Half-extents. */
+  hw: z.number(),
+  hh: z.number(),
+  breakables: z.array(z.object({ id: z.number().int(), kind: z.enum(['vase', 'plant', 'lamp', 'telly']), x: z.number(), y: z.number(), r: z.number(), price: z.number() })),
+  cats: z.number().int(),
+});
+export type PivotLevel = z.infer<typeof PivotLevelSchema>;
+export const PivotSnapshotSchema = z.object({
+  phase: PivotPhaseSchema,
+  settings: PivotSettingsSchema,
+  job: z.number().int(),
+  totalJobs: z.number().int(),
+  level: PivotLevelSchema.nullable(),
+  /** Everyone carrying, in the order used by live frames. */
+  movers: z.array(z.string()),
+  deposit: z.number(),
+  /** Already in pieces, by breakable id. */
+  broken: z.array(z.number().int()),
+  /** DELIVERED: how the last job went. */
+  receipt: z.object({ seconds: z.number(), damage: z.number(), tip: z.number() }).nullable(),
+  delivered: z.number().int(),
+  why: z.enum(['time', 'fired']).nullable(),
+  winnerIds: z.array(z.string()),
+  awards: z.array(award),
+  timer: clock,
+});
+export type PivotSnapshot = z.infer<typeof PivotSnapshotSchema>;
+
+export const HangOnSettingsSchema = z.object({ level: z.enum(['breezy', 'normal', 'blizzard']) });
+export type HangOnSettings = z.infer<typeof HangOnSettingsSchema>;
+export const HangOnSettingsPatchSchema = HangOnSettingsSchema.partial().strict();
+export type HangOnSettingsPatch = z.infer<typeof HangOnSettingsPatchSchema>;
+export const DEFAULT_HANGON_SETTINGS: HangOnSettings = { level: 'normal' };
+
+export const HangOnSnapshotSchema = z.object({
+  phase: HangOnPhaseSchema,
+  settings: HangOnSettingsSchema,
+  /** One string per row, top row first: '#' rock you can climb, '.' bare ice nobody can grip, '=' ledge, 'C' camp, '~' ledge that crumbles, 'G' ledge with a goat, 'T' summit. */
+  mountain: z.array(z.string()),
+  /** Everyone on the rope, top to bottom, in the order used by live frames. */
+  climbers: z.array(z.string()),
+  /** Row of the last camp everybody reached; null before the first. */
+  camp: z.number().int().nullable(),
+  /** Ledges that have given way since you set off, as [column, row]. */
+  crumbled: z.array(z.tuple([z.number().int(), z.number().int()])),
+  flares: z.number().int(),
+  /** Metres. */
+  height: z.number(),
+  summit: z.number(),
+  /** Best height this room has reached. */
+  best: z.number(),
+  reachedTop: z.boolean(),
+  seconds: z.number(),
+  winnerIds: z.array(z.string()),
+  awards: z.array(award),
+  timer: clock,
+});
+export type HangOnSnapshot = z.infer<typeof HangOnSnapshotSchema>;
 
 // ---------- Lists ----------
 
@@ -609,7 +857,12 @@ const displayName = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 const roomCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,8}$/);
 
 /** How somebody's piece looks. The colour is a wish: another player may already have it. */
-export const LookSchema = z.object({ color: z.enum(PLAYER_COLORS), shape: z.enum(PIECE_SHAPES), hat: z.enum(HATS) });
+export const LookSchema = z.object({
+  color: z.enum(PLAYER_COLORS),
+  shape: z.enum(PIECE_SHAPES),
+  hat: z.enum(HATS),
+  extra: z.enum(EXTRAS).default('none'),
+});
 export type Look = z.infer<typeof LookSchema>;
 
 export const CreateRoomSchema = z.object({
@@ -695,7 +948,7 @@ export const DibsGrabSchema = z.object({ actionId, dishId: z.string().min(1).max
 export const NextRoundSchema = z.object({ actionId });
 export const UpdateRankPanicSettingsSchema = z.object({ actionId, settings: RankPanicSettingsPatchSchema });
 /** Sent on every drop (`locked: false`) and once when done. */
-export const RankPanicOrderSchema = z.object({ actionId, order: RankOrderSchema, locked: z.boolean() });
+export const RankPanicOrderSchema = z.object({ actionId, promptId: z.number().int().positive(), order: RankOrderSchema, locked: z.boolean() });
 export const UpdateForgerySettingsSchema = z.object({ actionId, settings: ForgerySettingsPatchSchema });
 export const ForgeryStrokeEventSchema = z.object({ actionId, stroke: ForgeryStrokeSchema });
 export const ForgeryUndoSchema = z.object({ actionId });
@@ -703,6 +956,20 @@ export const ForgeryClearSchema = z.object({ actionId });
 export const ForgeryDoneSchema = z.object({ actionId, done: z.boolean() });
 export const ForgeryPeekSchema = z.object({ actionId, targetId: z.string().min(1).max(64) });
 export const ForgeryVoteSchema = z.object({ actionId, suspectId: z.string().min(1).max(64) });
+export const UpdateShoveSettingsSchema = z.object({ actionId, settings: ShoveSettingsPatchSchema });
+export const ShoveAimEventSchema = z.object({ actionId, aim: ShoveAimSchema, locked: z.boolean() });
+const onTable = z.number().int().min(-SHOVE_TABLE).max(SHOVE_TABLE);
+export const ShoveBananaSchema = z.object({ actionId, x: onTable, y: onTable });
+export const UpdateFineSettingsSchema = z.object({ actionId, settings: FineSettingsPatchSchema });
+export const FineUseSchema = z.object({ actionId, controlId: z.string().min(1).max(32), value: z.number().int().min(0).max(FINE_DIAL_MAX) });
+export const FineBraceSchema = z.object({ actionId });
+export const FineSabotageSchema = z.object({ actionId });
+export const FineAccuseSchema = z.object({ actionId, suspectId: z.string().min(1).max(64).nullable() });
+export const UpdatePivotSettingsSchema = z.object({ actionId, settings: PivotSettingsPatchSchema });
+export const UpdateHangOnSettingsSchema = z.object({ actionId, settings: HangOnSettingsPatchSchema });
+/** Thumbstick position in percent, y pointing down, and the one button. No actionId: only the latest matters. */
+export const SteerSchema = z.object({ x: z.number().int().min(-100).max(100), y: z.number().int().min(-100).max(100), hold: z.boolean() });
+export type Steer = z.infer<typeof SteerSchema>;
 export const EmoteIdSchema = z.enum([...EMOTES, ...(Object.keys(DIBS_LINES) as (keyof typeof DIBS_LINES)[])]);
 export type EmoteId = z.infer<typeof EmoteIdSchema>;
 export const SendEmoteSchema = z.object({ actionId, emote: EmoteIdSchema });
@@ -762,6 +1029,17 @@ export const clientEventSchemas = {
   forgery_done: ForgeryDoneSchema,
   forgery_peek: ForgeryPeekSchema,
   forgery_vote: ForgeryVoteSchema,
+  update_shove_settings: UpdateShoveSettingsSchema,
+  shove_aim: ShoveAimEventSchema,
+  shove_banana: ShoveBananaSchema,
+  update_fine_settings: UpdateFineSettingsSchema,
+  fine_use: FineUseSchema,
+  fine_brace: FineBraceSchema,
+  fine_sabotage: FineSabotageSchema,
+  fine_accuse: FineAccuseSchema,
+  update_pivot_settings: UpdatePivotSettingsSchema,
+  update_hangon_settings: UpdateHangOnSettingsSchema,
+  steer: SteerSchema,
   send_emote: SendEmoteSchema,
   set_look: SetLookSchema,
   change_game: ChangeGameSchema,
@@ -898,6 +1176,10 @@ export const RoomSnapshotSchema = z.object({
   dibs: DibsSnapshotSchema.nullable().optional(),
   rankpanic: RankPanicSnapshotSchema.nullable().optional(),
   forgery: ForgerySnapshotSchema.nullable().optional(),
+  shove: ShoveSnapshotSchema.nullable().optional(),
+  fine: FineSnapshotSchema.nullable().optional(),
+  pivot: PivotSnapshotSchema.nullable().optional(),
+  hangon: HangOnSnapshotSchema.nullable().optional(),
   /** Shapes and hats by player id. Colours are on the players themselves. */
   looks: z.record(z.string(), LookSchema.omit({ color: true })).optional(),
   /** Seats played by the server. */
@@ -945,6 +1227,14 @@ export const serverEventNames = [
   'player_locked',
   'round_revealed',
   'game_finished',
+  'live',
+  'pivot_delivered',
+  'pivot_late',
+  'hangon_rescue',
+  'fine_done',
+  'fine_missed',
+  'fine_fumble',
+  'fine_hazard',
   'emote',
   'game_changed',
 ] as const;

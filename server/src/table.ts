@@ -71,6 +71,8 @@ export interface Rules<S extends TableState<P>, P extends Seat> {
   timeUp(s: S, ctx: TableCtx, ev: TableEvent[]): void;
   /** Somebody dropped out, came back or left for good (`goneId`): move on if that was all we were waiting for. */
   seatsChanged(s: S, ctx: TableCtx, ev: TableEvent[], goneId?: string): void;
+  /** News from a live game's moving world. Only the server can send these. */
+  live?(s: S, a: TableAction, ctx: TableCtx, ev: TableEvent[]): void;
   /** Called at regular wake-ups, for deadlines other than the main clock. */
   tick?(s: S, ctx: TableCtx, ev: TableEvent[]): void;
 }
@@ -135,13 +137,13 @@ export function tableReducer<S extends TableState<P>, P extends Seat>(rules: Rul
       ev.push({ type: 'host_changed', hostId: s.hostId });
     }
     if (idle(s)) return;
-    if (s.players.length < 2) finishGame(s, ev);
+    if (s.players.length < Math.min(2, rules.min)) finishGame(s, ev);
     else rules.seatsChanged(s, ctx, ev, id);
   }
 
   function begin(s: S, ctx: TableCtx, ev: TableEvent[]): void {
     if (s.players.filter((p) => p.connected).length < rules.min) {
-      refuse(ErrorCode.NOT_ENOUGH_PLAYERS, `${rules.name} needs at least ${rules.min} players.`);
+      refuse(ErrorCode.NOT_ENOUGH_PLAYERS, `${rules.name} needs at least ${rules.min} player${rules.min === 1 ? '' : 's'}.`);
     }
     for (const p of s.players) Object.assign(p, { score: 0, afk: false });
     s.round = 0;
@@ -160,6 +162,10 @@ export function tableReducer<S extends TableState<P>, P extends Seat>(rules: Rul
         if (!p.connected && p.disconnectedAt !== null && ctx.now - p.disconnectedAt >= s.graceMs) remove(s, p.id, ctx, ev);
       }
       if (!idle(s)) rules.tick?.(s, ctx, ev);
+      return;
+    }
+    if (a.type.startsWith('live_')) {
+      rules.live?.(s, a, ctx, ev);
       return;
     }
     if (a.type === 'join') {

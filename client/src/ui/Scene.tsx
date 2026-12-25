@@ -3,8 +3,13 @@ import type { GameType } from '@whoami/shared';
 import { colorHex } from '../lib/view';
 import { ForgeryScene } from '../screens/forgery/Scene';
 import { RankPanicScene } from '../screens/rankpanic/Scene';
+import { FineScene } from '../screens/fine/Scene';
+import { HangOnScene } from '../screens/hangon/Scene';
+import { PivotScene } from '../screens/pivot/Scene';
+import { ShoveScene } from '../screens/shove/Scene';
 import { FoodArt, Hand, Plate } from './Food';
 import { Piece, Wardrobe } from './Piece';
+import { Still } from './still';
 
 const at = (left: number, top: number, width: number, extra: CSSProperties = {}): CSSProperties => ({ position: 'absolute', left: `${left}%`, top: `${top}%`, width: `${width}%`, ...extra });
 const loop = (name: string, s: number, delay = 0): CSSProperties => ({ animation: `${name} ${s}s ease-in-out ${-delay}s infinite` });
@@ -94,7 +99,7 @@ function StoryScene() {
   );
 }
 
-const SCENES: Record<GameType, () => ReactNode> = { dibs: DibsScene, barricade: BarricadeScene, battleship: BattleshipScene, blindspot: BlindspotScene, storychain: StoryScene, forgery: ForgeryScene, rankpanic: RankPanicScene };
+const SCENES: Record<GameType, () => ReactNode> = { dibs: DibsScene, barricade: BarricadeScene, battleship: BattleshipScene, blindspot: BlindspotScene, storychain: StoryScene, forgery: ForgeryScene, rankpanic: RankPanicScene, shove: ShoveScene, fine: FineScene, pivot: PivotScene, hangon: HangOnScene };
 
 const NOBODY = {};
 /** A small living picture of each game. */
@@ -103,7 +108,7 @@ export function Scene({ game, still, className = '' }: { game: GameType; still?:
   // The actors in these pictures aren't anybody in the room, so they don't borrow anybody's hat.
   return (
     <Wardrobe.Provider value={NOBODY}>
-    <div data-table={game} aria-hidden="true" className={`relative aspect-square w-full ${still ? '[&_*]:!animate-none' : ''} ${className}`}><Art /></div>
+    <div data-table={game} aria-hidden="true" className={`relative aspect-square w-full ${still ? '[&_*]:!animate-none' : ''} ${className}`}><Still.Provider value={!!still}><Art /></Still.Provider></div>
     </Wardrobe.Provider>
   );
 }

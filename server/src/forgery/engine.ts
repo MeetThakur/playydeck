@@ -100,7 +100,8 @@ function unmask(s: ForgeryState, ctx: TableCtx, ev: TableEvent[]): void {
   });
   if (!caught) forger.escapes += 1;
   for (const x of points) s.players.find((p) => p.id === x.playerId)!.score += x.delta;
-  s.reveal = { forgerId: forger.id, caught, votes, points, peekedAt: [...s.peekedAt] };
+  const players = s.players.map(({ id, name, color, drawing }) => ({ id, name, color, drawing }));
+  s.reveal = { forgerId: forger.id, caught, votes, points, players, peekedAt: [...s.peekedAt] };
   s.phase = 'REVEAL';
   setTimer(s, ctx, FORGERY_REVEAL_MS);
   ev.push({ type: 'round_revealed', round: s.round });
@@ -198,11 +199,6 @@ export const reduceForgery = tableReducer<ForgeryState, ForgeryPlayer>({
   seatsChanged(s, ctx, ev, goneId) {
     if (goneId) {
       for (const p of s.players) if (p.vote === goneId) Object.assign(p, { vote: null, done: false });
-      if (s.reveal) {
-        s.reveal.votes = s.reveal.votes.filter((v) => v.voterId !== goneId && v.suspectId !== goneId);
-        s.reveal.points = s.reveal.points.filter((x) => x.playerId !== goneId);
-        s.reveal.peekedAt = s.reveal.peekedAt.filter((id) => id !== goneId);
-      }
       // Without a forger there is nothing to solve: deal again, and don't count this round.
       if (goneId === s.forgerId && s.phase !== 'REVEAL') {
         s.round -= 1;

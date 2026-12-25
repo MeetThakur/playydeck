@@ -51,7 +51,7 @@ type StorychainStateInternal = StorychainGameState & {
 
 /** Everything that belongs to one game rather than to the room. */
 const blankGame = () => ({
-  pausedFrom: null, order: [], turnIndex: 0, currentRound: 1, turnNumber: 1, totalTurns: 0, sentences: [],
+  gameId: randomUUID(), pausedFrom: null, order: [], turnIndex: 0, currentRound: 1, turnNumber: 1, totalTurns: 0, sentences: [],
   word: null, usedWords: [], picks: {}, doneIds: [], scores: null, timer: null, turnSkipAt: null,
 });
 
@@ -300,7 +300,7 @@ function handle(s: StorychainStateInternal, a: StorychainAction, ctx: Storychain
         text, timestamp: ctx.now, reactions: {}, word: s.word, spottedBy: [],
       };
       s.sentences.push(line);
-      ev.push({ type: 'storychain_sentence_submitted', sentence: publicSentence(line) });
+      ev.push({ type: 'storychain_sentence_submitted' });
       return passTurn(s, ctx, ev);
     }
     case 'skip_turn':

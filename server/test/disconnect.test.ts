@@ -25,6 +25,7 @@ describe('disconnects', () => {
     s.advance(1);
     s.ok({ type: 'sweep' });
     expect(s.phase).toBe(Phase.SHOWING_ANSWERS);
+    expect(s.deadline()).toBe(s.state.timer!.deadline);
     expect(s.round.reveal!.answers.find((a) => a.playerId === away)).toMatchObject({ answer: 'NOT_SURE', auto: true });
   });
 
@@ -218,5 +219,18 @@ describe('disconnects', () => {
     s.start({ turnTimeoutSec: 120 });
     s.ok({ type: 'disconnect', playerId: 'c' });
     expect(s.deadline()).toBe(s.now + GRACE);
+  });
+
+  it('stops waking for spent grace but still skips the absent player on their turn', () => {
+    const s = new Sim(['a', 'b', 'c']);
+    s.start({ turnTimeoutSec: null });
+    const away = nonHost(s, [s.active])[0]!;
+    s.ok({ type: 'disconnect', playerId: away });
+    s.advance(GRACE);
+    s.ok({ type: 'sweep' });
+    expect(s.deadline()).toBeNull();
+    for (let i = 0; i < 2; i++) s.ok({ type: 'skip_turn', playerId: s.host });
+    expect(s.events).toContainEqual({ type: 'turn_skipped', playerId: away, reason: 'DISCONNECTED' });
+    expect(s.deadline()).toBeNull();
   });
 });

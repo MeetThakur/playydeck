@@ -13,6 +13,9 @@ export function snapshotForBattleship(
   now: number = Date.now(),
 ): RoomSnapshot {
   const over = s.phase === BattleshipPhase.GAME_OVER;
+  const players = s.finalPlayers?.map((p) => ({
+    ...p, connected: s.players.some((live) => live.id === p.id && live.connected),
+  })) ?? s.players;
   const me = s.players.find((p) => p.id === viewerId);
   const armed = s.settings.specials && s.phase !== BattleshipPhase.LOBBY;
 
@@ -24,7 +27,7 @@ export function snapshotForBattleship(
     hostId: s.hostId,
     youId: viewerId,
     serverTime: now,
-    players: s.players.map((p) => ({
+    players: players.map((p) => ({
       id: p.id,
       name: p.name,
       color: p.color,
@@ -50,7 +53,7 @@ export function snapshotForBattleship(
     battleship: {
       phase: s.phase,
       gridSize: BATTLESHIP_GRID_SIZE,
-      players: s.players.map((p) => {
+      players: players.map((p) => {
         // A wreck is public; anything still afloat is only for its owner until the game ends.
         const visible = p.id === viewerId || over ? p.ships : p.ships.filter((ship) => p.sunkShips.includes(ship.name));
         return {

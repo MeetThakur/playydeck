@@ -1,7 +1,21 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import type { GameType, Look } from '@whoami/shared';
+import type { GameType, Look, Steer } from '@whoami/shared';
 import type { BaseState } from './engines.js';
+import type { LiveSim, Pilot } from './live.js';
 import { generateRoomCode } from './game/roomCode.js';
+
+export interface LiveRoom {
+  key: string;
+  sim: LiveSim;
+  /** Only once there's a bot to steer: planning a route takes a moment. */
+  pilot: Pilot | null;
+  /** playerId -> what they are holding down right now. */
+  steer: Map<string, Steer>;
+  loop: NodeJS.Timeout | null;
+  /** When the world was last moved on, and last sent out. */
+  steppedAt: number;
+  sentAt: number;
+}
 
 export interface Room {
   code: string;
@@ -11,6 +25,8 @@ export interface Room {
   state: BaseState & Record<string, any>;
   /** Seats played by the server. */
   bots: Set<string>;
+  /** When each bot means to move, and in which turn it decided that. */
+  botPlans: Map<string, { turn: string; at: number }>;
   /** playerId -> the shape and hat they chose. */
   looks: Record<string, Omit<Look, 'color'>>;
   /** playerId -> games won in this room, across every game. */
@@ -24,6 +40,8 @@ export interface Room {
   wake: NodeJS.Timeout | null;
   /** Pending bot move. */
   botWake: NodeJS.Timeout | null;
+  /** The moving world, in games that have one. */
+  live: LiveRoom | null;
 }
 
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32;

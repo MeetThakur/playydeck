@@ -69,6 +69,7 @@ function setTimer(s: BattleshipGameState, ctx: BattleshipCtx, ms: number): void 
 
 /** Clears the table: used for new games, rematches and going back to the lobby. */
 function reset(s: BattleshipGameState, phase: BattleshipPhase): void {
+  delete s.finalPlayers;
   Object.assign(s, { phase, pausedFrom: null, winnerId: null, lastShot: null, lastVolley: null, activeId: null, turnCount: 0, timer: null });
   for (const p of s.players) Object.assign(p, freshFleet());
 }
@@ -139,6 +140,7 @@ function finish(s: BattleshipGameState, winner: BattleshipPlayerInternal, ev: Ba
   s.timer = null;
   s.winnerId = s.lastWinnerId = winner.id;
   winner.score += 1;
+  s.finalPlayers = structuredClone(s.players);
   ev.push({ type: 'battleship_game_over', winnerId: winner.id });
 }
 

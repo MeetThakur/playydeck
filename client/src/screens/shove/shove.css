@@ -1,0 +1,25 @@
+.shove-tray {
+  display: grid;
+  gap: .55rem;
+}
+.shove-tray-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+}
+.shove-chunk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: shove-chunk .64s both cubic-bezier(.16,.53,.67,1);
+}
+@keyframes shove-chunk {
+  0% { transform: translate(0, 0) rotate(0) scale(.75); opacity: .92; }
+  100% { transform: translate(100px, var(--chunk-y)) rotate(105deg) scale(.15); opacity: 0; }
+}
+@media (max-width: 620px) {
+  .shove-tray-row { align-items: flex-start; flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shove-chunk { display: none; }
+}

@@ -304,6 +304,10 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
             )}
           </div>
 
+          {/* On a phone the question goes here, so it doesn't cover the names you need to answer it. Elsewhere, only when it's too long for its card. */}
+          {live === Phase.COLLECTING_ANSWERS && !isVoiceQuestion && questionText && (
+            <p data-testid="full-question" className={`break-words font-semibold leading-snug ${questionText.length > 80 ? '' : 'sm:hidden'}`}>“{questionText}”</p>
+          )}
           {isMyAskTurn && <TurnControls s={s} key={`turn-${s.history.length}-${s.round?.activeId}`} />}
           {live === Phase.COLLECTING_ANSWERS && s.pending && !paused && <AnswerControls s={s} isHost={isHost} />}
           {live === Phase.SHOWING_ANSWERS && s.reveal && !paused && <RevealControls s={s} />}
@@ -344,7 +348,7 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
                   exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.12 } }}
                   transition={BOUNCE}
                   data-testid={live === Phase.COLLECTING_ANSWERS ? 'question' : 'reveal-question'}
-                  className="flex max-w-xl items-center gap-3 rounded-[26px] bg-[#fffaf0] py-2.5 pl-3 pr-5 text-[#1e1147] shadow-[0_18px_36px_-14px_rgb(0_0_0/.55)]"
+                  className={`max-w-[min(100%,36rem)] items-center gap-3 rounded-[26px] bg-[#fffaf0] py-2.5 pl-3 pr-5 text-[#1e1147] shadow-[0_18px_36px_-14px_rgb(0_0_0/.55)] ${live === Phase.COLLECTING_ANSWERS && !isVoiceQuestion ? 'hidden sm:flex' : 'flex'}`}
                 >
                   {asker && <Piece color={asker.color} size={38} mood="think" />}
                   <p className="line-clamp-2 min-w-0 break-words font-display text-lg leading-snug sm:text-2xl">
@@ -528,7 +532,8 @@ function PlayerSeat({
 }) {
   const { state } = useGame();
   const em = state.emotes[p.id];
-  const hiddenForYou = isYou && !p.identity;
+  const identity = isYou && !p.solved ? null : p.identity;
+  const hiddenForYou = isYou && !identity;
   const flippedOpen = !hiddenForYou;
 
   return (
@@ -547,7 +552,7 @@ function PlayerSeat({
       <button
         type="button"
         onClick={onPick}
-        aria-label={`${p.name}${isYou ? ' (you)' : ''}`}
+        aria-label={`${p.name}${isYou ? ' (you)' : ''}, ${identity ?? 'hidden identity'}`}
         className="group relative flex flex-col items-center rounded-3xl px-2 pb-1 pt-8 focus-visible:outline-offset-4"
       >
         {/* Forehead identity card with 3D flip reveal */}
@@ -566,7 +571,7 @@ function PlayerSeat({
             <div style={{ backfaceVisibility: 'hidden' }}>
               <HeadCard className={`min-h-11 w-full px-2.5 py-1.5 ${p.solved ? 'ring-3 ring-yes' : ''}`}>
                 <span className="block max-w-full break-words text-sm leading-tight sm:text-base">
-                  {p.identity ?? ''}
+                  {identity ?? ''}
                 </span>
               </HeadCard>
             </div>

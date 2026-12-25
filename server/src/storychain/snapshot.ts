@@ -37,6 +37,7 @@ export function snapshotForStorychain(s: StorychainGameState, viewerId: string, 
     timer: null,
     results: null,
     storychain: {
+      gameId: s.gameId,
       phase: s.phase,
       settings: { ...s.settings },
       currentTurnPlayerId: activeId,

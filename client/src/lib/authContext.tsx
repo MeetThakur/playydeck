@@ -39,7 +39,6 @@ interface AuthContextType {
     title: string,
     items: string[],
     description?: string,
-    isPublic?: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
   deleteCloudList: (id: string) => Promise<{ ok: boolean; error?: string }>;
   // Friends
@@ -54,12 +53,27 @@ interface AuthContextType {
   removeFriend: (friendshipId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
+type Outcome = { ok: boolean; error?: string };
+interface Session { user: AppUser; token: string }
+const SAVED = 'playdeck.session';
+
+function savedSession(): Session | null {
+  try {
+    // Logins from before there were tokens don't prove anything, so those people log in again.
+    localStorage.removeItem('playdeck.user');
+    const s = JSON.parse(localStorage.getItem(SAVED) ?? 'null');
+    return s?.token && s.user?.id ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AppUser | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<Session | null>(savedSession);
+  const user = session?.user ?? null;
+  const profile: Profile | null = user;
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [friendsModalOpen, setFriendsModalOpen] = useState(false);
 
@@ -69,310 +83,100 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
 
-  // Fetch saved cloud custom lists
-  const refreshCloudLists = useCallback(async () => {
-    if (!supabase || !user) {
-      setCloudLists([]);
-      return;
-    }
-    setCloudListsLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('custom_lists')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('updated_at', { ascending: false });
-      if (!error && data) {
-        setCloudLists(
-          data.map((row) => ({
-            ...row,
-            items: Array.isArray(row.items) ? (row.items as string[]) : [],
-          })),
-        );
-      }
-    } catch (e) {
-      console.error('Error fetching cloud lists:', e);
-    } finally {
-      setCloudListsLoading(false);
-    }
-  }, [user]);
-
-  // Fetch friends and pending requests
-  const refreshFriends = useCallback(async () => {
-    if (!supabase || !user) {
-      setFriends([]);
-      return;
-    }
-    setFriendsLoading(true);
-    try {
-      // Query friendships where user is sender or receiver
-      const { data, error } = await supabase
-        .from('friendships')
-        .select(`
-          id,
-          user_id,
-          friend_id,
-          status,
-          created_at,
-          user:profiles!friendships_user_id_fkey(id, username, display_name, avatar_url, created_at),
-          friend:profiles!friendships_friend_id_fkey(id, username, display_name, avatar_url, created_at)
-        `)
-        .or(`user_id.eq.${user.id},friend_id.eq.${user.id}`)
-        .order('created_at', { ascending: false });
-
-      if (!error && data) {
-        const mapped: Friendship[] = data.map((row: any) => {
-          const isSender = row.user_id === user.id;
-          const otherProfile = isSender ? row.friend : row.user;
-          return {
-            id: row.id,
-            user_id: row.user_id,
-            friend_id: row.friend_id,
-            status: row.status,
-            created_at: row.created_at,
-            friend: otherProfile,
-          };
-        });
-        setFriends(mapped);
-      }
-    } catch (e) {
-      console.error('Error fetching friends:', e);
-    } finally {
-      setFriendsLoading(false);
-    }
-  }, [user]);
-
-  // Initial local session load
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('playdeck.user');
-      if (saved) {
-        const u = JSON.parse(saved);
-        if (u && u.id) {
-          setUser(u);
-          setProfile(u);
-        }
-      }
-    } catch {}
-    setLoading(false);
-  }, []);
-
-  // Trigger lists and friends refresh when user is established
-  useEffect(() => {
-    if (user) {
-      void refreshCloudLists();
-      void refreshFriends();
-    }
-  }, [user, refreshCloudLists, refreshFriends]);
-
-  const signIn = async (username: string, password: string) => {
-    if (!supabase) return { ok: false, error: 'Database is not configured.' };
-    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (!cleanUsername) return { ok: false, error: 'Please enter a username.' };
-    if (!password) return { ok: false, error: 'Please enter a password.' };
-
-    try {
-      const { data, error } = await supabase.rpc('playdeck_login', {
-        p_username: cleanUsername,
-        p_password: password,
-      });
-
-      if (error) {
-        return { ok: false, error: error.message };
-      }
-
-      if (!data || !data.ok) {
-        return { ok: false, error: data?.error || 'Invalid username or password.' };
-      }
-
-      const loggedUser: AppUser = {
-        id: data.user.id,
-        username: data.user.username,
-        display_name: data.user.display_name,
-        avatar_url: data.user.avatar_url ?? null,
-      };
-      setUser(loggedUser);
-      setProfile(loggedUser);
-      try {
-        localStorage.setItem('playdeck.user', JSON.stringify(loggedUser));
-      } catch {}
-      setAuthModalOpen(false);
-      return { ok: true };
-    } catch (err: any) {
-      return { ok: false, error: err.message || 'Login failed.' };
-    }
-  };
-
-  const signUp = async (
-    username: string,
-    password: string,
-    displayName?: string,
-  ) => {
-    if (!supabase) return { ok: false, error: 'Database is not configured.' };
-    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (cleanUsername.length < 3) {
-      return { ok: false, error: 'Username must be at least 3 characters.' };
-    }
-    if (password.length < 4) {
-      return { ok: false, error: 'Password must be at least 4 characters.' };
-    }
-
-    try {
-      const { data, error } = await supabase.rpc('playdeck_register', {
-        p_username: cleanUsername,
-        p_password: password,
-        p_display_name: displayName?.trim() || cleanUsername,
-      });
-
-      if (error) {
-        return { ok: false, error: error.message };
-      }
-
-      if (!data || !data.ok) {
-        return { ok: false, error: data?.error || 'Failed to create account.' };
-      }
-
-      const loggedUser: AppUser = {
-        id: data.user.id,
-        username: data.user.username,
-        display_name: data.user.display_name,
-        avatar_url: data.user.avatar_url ?? null,
-      };
-      setUser(loggedUser);
-      setProfile(loggedUser);
-      try {
-        localStorage.setItem('playdeck.user', JSON.stringify(loggedUser));
-      } catch {}
-      setAuthModalOpen(false);
-      return { ok: true };
-    } catch (err: any) {
-      return { ok: false, error: err.message || 'Registration failed.' };
-    }
-  };
-
-  const signOut = async () => {
-    setUser(null);
-    setProfile(null);
+  const signOut = useCallback(async () => {
+    const token = session?.token;
+    setSession(null);
     setCloudLists([]);
     setFriends([]);
     try {
-      localStorage.removeItem('playdeck.user');
+      localStorage.removeItem(SAVED);
     } catch {}
+    if (supabase && token) await supabase.rpc('playdeck_logout', { p_token: token });
+  }, [session]);
+
+  /** Runs one of the database's own functions as whoever is logged in. The tables can't be reached any other way. */
+  const ask = useCallback(async <T,>(fn: string, args: Record<string, unknown> = {}): Promise<{ data: T | null; error?: string }> => {
+    if (!supabase || !session) return { data: null, error: 'Log in first.' };
+    const { data, error } = await supabase.rpc(fn, { p_token: session.token, ...args });
+    if (!error) return { data: data as T };
+    if (!error.message.includes('SESSION_EXPIRED')) return { data: null, error: 'That didn’t work. Try again in a moment.' };
+    await signOut();
+    return { data: null, error: 'You’ve been logged out. Log in again.' };
+  }, [session, signOut]);
+
+  /** Same, for the ones that change something and say whether it worked. */
+  const change = async (fn: string, args: Record<string, unknown>, refresh: () => Promise<void>): Promise<Outcome> => {
+    const { data, error } = await ask<Outcome>(fn, args);
+    if (!data?.ok) return { ok: false, error: error ?? data?.error ?? 'That didn’t work. Try again in a moment.' };
+    await refresh();
+    return { ok: true };
   };
 
-  // Cloud list mutations
-  const saveCloudList = async (
-    title: string,
-    items: string[],
-    description = '',
-    isPublic = false,
-  ) => {
-    if (!supabase || !user) return { ok: false, error: 'You must be logged in to save cloud lists.' };
+  const refreshCloudLists = useCallback(async () => {
+    if (!session) return setCloudLists([]);
+    setCloudListsLoading(true);
+    const { data } = await ask<CloudCustomList[]>('playdeck_lists');
+    if (data) setCloudLists(data.map((row) => ({ ...row, items: Array.isArray(row.items) ? row.items : [] })));
+    setCloudListsLoading(false);
+  }, [session, ask]);
+
+  const refreshFriends = useCallback(async () => {
+    if (!session) return setFriends([]);
+    setFriendsLoading(true);
+    const { data } = await ask<Friendship[]>('playdeck_friends');
+    if (data) setFriends(data);
+    setFriendsLoading(false);
+  }, [session, ask]);
+
+  useEffect(() => {
+    if (!session) return;
+    void refreshCloudLists();
+    void refreshFriends();
+  }, [session, refreshCloudLists, refreshFriends]);
+
+  const enter = async (fn: string, args: Record<string, unknown>, failed: string): Promise<Outcome> => {
+    if (!supabase) return { ok: false, error: 'Database is not configured.' };
+    try {
+      const { data, error } = await supabase.rpc(fn, args);
+      if (error || !data?.ok || !data.token) return { ok: false, error: data?.error ?? failed };
+      const next: Session = { user: { ...data.user, avatar_url: data.user.avatar_url ?? null }, token: data.token };
+      setSession(next);
+      try {
+        localStorage.setItem(SAVED, JSON.stringify(next));
+      } catch {}
+      setAuthModalOpen(false);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: failed };
+    }
+  };
+  const clean = (username: string) => username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+
+  const signIn = async (username: string, password: string) => {
+    if (!clean(username)) return { ok: false, error: 'Please enter a username.' };
+    if (!password) return { ok: false, error: 'Please enter a password.' };
+    return enter('playdeck_login', { p_username: clean(username), p_password: password }, 'Could not log in. Try again in a moment.');
+  };
+  const signUp = async (username: string, password: string, displayName?: string) => {
+    if (clean(username).length < 3) return { ok: false, error: 'Username must be at least 3 characters.' };
+    if (password.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
+    return enter('playdeck_register', { p_username: clean(username), p_password: password, p_display_name: displayName?.trim() || clean(username) }, 'Could not create your account. Try again in a moment.');
+  };
+
+  const saveCloudList = async (title: string, items: string[], description = '') => {
+    if (!session) return { ok: false, error: 'You must be logged in to save cloud lists.' };
     if (!title.trim()) return { ok: false, error: 'Please enter a list title.' };
     if (items.length === 0) return { ok: false, error: 'Cannot save an empty list.' };
-
-    const { error } = await supabase.from('custom_lists').insert({
-      user_id: user.id,
-      title: title.trim(),
-      description: description.trim(),
-      items,
-      is_public: isPublic,
-      updated_at: new Date().toISOString(),
-    });
-
-    if (error) {
-      return { ok: false, error: error.message };
-    }
-    await refreshCloudLists();
-    return { ok: true };
+    return change('playdeck_save_list', { p_title: title.trim(), p_items: items, p_description: description.trim() }, refreshCloudLists);
   };
+  const deleteCloudList = (id: string) => change('playdeck_delete_list', { p_id: id }, refreshCloudLists);
 
-  const deleteCloudList = async (id: string) => {
-    if (!supabase || !user) return { ok: false, error: 'Not authenticated.' };
-    const { error } = await supabase.from('custom_lists').delete().eq('id', id);
-    if (error) {
-      return { ok: false, error: error.message };
-    }
-    await refreshCloudLists();
-    return { ok: true };
+  const sendFriendRequest = async (username: string) => {
+    if (!clean(username)) return { ok: false, error: 'Enter a username to add.' };
+    return change('playdeck_add_friend', { p_username: clean(username) }, refreshFriends);
   };
-
-  // Friend actions
-  const sendFriendRequest = async (targetUsername: string) => {
-    if (!supabase || !user) return { ok: false, error: 'Must be logged in to add friends.' };
-    const clean = targetUsername.trim().toLowerCase().replace(/^@/, '');
-    if (!clean) return { ok: false, error: 'Enter a username to add.' };
-    if (profile && clean === profile.username.toLowerCase()) {
-      return { ok: false, error: "You can't add yourself as a friend!" };
-    }
-
-    // Find profile
-    const { data: targetProfile, error: profileErr } = await supabase
-      .from('profiles')
-      .select('id, username')
-      .eq('username', clean)
-      .maybeSingle();
-
-    if (profileErr || !targetProfile) {
-      return { ok: false, error: `User @${clean} not found.` };
-    }
-
-    // Check if relationship already exists
-    const { data: existing } = await supabase
-      .from('friendships')
-      .select('id, status')
-      .or(
-        `and(user_id.eq.${user.id},friend_id.eq.${targetProfile.id}),and(user_id.eq.${targetProfile.id},friend_id.eq.${user.id})`,
-      )
-      .maybeSingle();
-
-    if (existing) {
-      if (existing.status === 'accepted') {
-        return { ok: false, error: `You are already friends with @${clean}.` };
-      }
-      return { ok: false, error: 'A friend request is already pending between you two.' };
-    }
-
-    // Insert request
-    const { error: insertErr } = await supabase.from('friendships').insert({
-      user_id: user.id,
-      friend_id: targetProfile.id,
-      status: 'pending',
-    });
-
-    if (insertErr) {
-      return { ok: false, error: insertErr.message };
-    }
-
-    await refreshFriends();
-    return { ok: true };
-  };
-
-  const respondFriendRequest = async (friendshipId: string, accept: boolean) => {
-    if (!supabase || !user) return { ok: false, error: 'Not authenticated.' };
-
-    if (accept) {
-      const { error } = await supabase
-        .from('friendships')
-        .update({ status: 'accepted' })
-        .eq('id', friendshipId);
-      if (error) return { ok: false, error: error.message };
-    } else {
-      const { error } = await supabase.from('friendships').delete().eq('id', friendshipId);
-      if (error) return { ok: false, error: error.message };
-    }
-
-    await refreshFriends();
-    return { ok: true };
-  };
-
-  const removeFriend = async (friendshipId: string) => {
-    if (!supabase || !user) return { ok: false, error: 'Not authenticated.' };
-    const { error } = await supabase.from('friendships').delete().eq('id', friendshipId);
-    if (error) return { ok: false, error: error.message };
-    await refreshFriends();
-    return { ok: true };
-  };
+  const respondFriendRequest = (id: string, accept: boolean) => change('playdeck_answer_friend', { p_id: id, p_accept: accept }, refreshFriends);
+  const removeFriend = (id: string) => change('playdeck_remove_friend', { p_id: id }, refreshFriends);
 
   return (
     <AuthContext.Provider
@@ -380,7 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isConfigured: isSupabaseConfigured,
         user,
         profile,
-        loading,
+        loading: false,
         authModalOpen,
         setAuthModalOpen,
         friendsModalOpen,

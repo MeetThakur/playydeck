@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Check, Eye, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -28,17 +28,17 @@ export function RoundClock({ deadline, hotAt = 5 }: { deadline: number | null | 
 }
 
 interface ActiveStroke {
-  pointer: number;
+  pointer: number | null;
   ink: number;
   nib: number;
   points: Point[];
-  rect: DOMRect;
+  rect?: DOMRect;
   /** This touch also put a peek away. */
   dismissed: boolean;
 }
 
 function addPoint(stroke: ActiveStroke, event: globalThis.PointerEvent) {
-  const { left, top, width, height } = stroke.rect;
+  const { left, top, width, height } = stroke.rect!;
   const point = clampPoint({ x: (event.clientX - left) * FORGERY_CANVAS / width, y: (event.clientY - top) * FORGERY_CANVAS / height });
   const last = stroke.points.at(-1);
   if (!last || point.x !== last.x || point.y !== last.y) stroke.points.push(point);
@@ -51,6 +51,7 @@ export function DrawRound({ s, d, info }: { s: RoomSnapshot; d: ForgerySnapshot;
   const [strokes, setStrokes] = useState(d.yourDrawing);
   const committed = useRef(strokes);
   const [draft, setDraft] = useState<ForgeryStroke | null>(null);
+  const [cursor, setCursor] = useState({ x: FORGERY_CANVAS / 2, y: FORGERY_CANVAS / 2 });
   const active = useRef<ActiveStroke | null>(null);
   const animation = useRef(0);
   const paper = useRef<HTMLDivElement>(null);
@@ -94,6 +95,7 @@ export function DrawRound({ s, d, info }: { s: RoomSnapshot; d: ForgerySnapshot;
   }
 
   function start(e: PointerEvent<HTMLDivElement>) {
+    if (active.current?.pointer === null) commitStroke();
     if (!e.isPrimary || e.button !== 0 || noInk || done || active.current) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -121,6 +123,12 @@ export function DrawRound({ s, d, info }: { s: RoomSnapshot; d: ForgerySnapshot;
     const stroke = active.current;
     if (!stroke || e.pointerId !== stroke.pointer) return;
     if (!cancelled) addPoint(stroke, e.nativeEvent);
+    commitStroke();
+  }
+
+  function commitStroke() {
+    const stroke = active.current;
+    if (!stroke) return;
     active.current = null;
     cancelAnimationFrame(animation.current);
     animation.current = 0;
@@ -140,6 +148,37 @@ export function DrawRound({ s, d, info }: { s: RoomSnapshot; d: ForgerySnapshot;
     if (!additions.length) return;
     update([...drawing, ...additions]);
     additions.forEach((item) => client.forgeryStroke(item));
+  }
+
+  function keyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const stroke = active.current;
+    if (done || noInk || (stroke && stroke.pointer !== null)) return;
+    if (e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (stroke) {
+        commitStroke();
+      } else {
+        if (looking) setExpiredPeek(peek!.id);
+        active.current = { pointer: null, ink, nib, points: [cursor], dismissed: false };
+        paintDraft();
+      }
+      return;
+    }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    if (looking) setExpiredPeek(peek!.id);
+    const step = e.shiftKey ? 5 : 20;
+    const next = clampPoint({
+      x: cursor.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0),
+      y: cursor.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0),
+    });
+    if (next.x === cursor.x && next.y === cursor.y) return;
+    setCursor(next);
+    if (stroke) {
+      stroke.points.push(next);
+      paintDraft();
+    }
   }
 
   function toggleDone() {
@@ -169,12 +208,21 @@ export function DrawRound({ s, d, info }: { s: RoomSnapshot; d: ForgerySnapshot;
         <div className="forgery-paper-slot grid min-h-0 w-full flex-1 place-items-center [container-type:size]">
           <div ref={paper} data-forgery-paper className="relative aspect-square w-[min(100cqw,100cqh)] rounded-[6px] bg-[#f2e3bc] shadow-[0_5px_0_#d6bc91,0_20px_34px_-14px_#1d132099]">
             <div
-              data-testid="forgery-canvas" aria-label="Drawing paper" role="img"
-              className={`size-full touch-none select-none overflow-hidden rounded-[6px] ${done || noInk ? '' : 'cursor-crosshair'}`}
+              data-testid="forgery-canvas" role="application" tabIndex={done || noInk ? -1 : 0}
+              aria-label="Drawing paper. Arrow keys move the cursor. Space lowers or lifts the pen."
+              className={`group size-full touch-none select-none overflow-hidden rounded-[6px] ${done || noInk ? '' : 'cursor-crosshair'}`}
+              onKeyDown={keyDown} onBlur={() => { if (active.current?.pointer === null) commitStroke(); }}
               onPointerDown={start} onPointerMove={move} onPointerUp={(e) => finish(e)}
               onPointerCancel={(e) => finish(e, true)} onLostPointerCapture={(e) => finish(e, true)}
               onContextMenu={(e) => e.preventDefault()}
-            ><Drawing strokes={strokes} draft={draft}/></div>
+            >
+              <Drawing strokes={strokes} draft={draft}/>
+              <span aria-hidden="true" className="pointer-events-none absolute z-10 hidden size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-black ring-2 ring-white group-focus-visible:block"
+                style={{ left: `${cursor.x * 100 / FORGERY_CANVAS}%`, top: `${cursor.y * 100 / FORGERY_CANVAS}%`, background: draft ? FORGERY_INKS[ink] : 'transparent' }}/>
+              <span className="pointer-events-none absolute inset-x-1 bottom-1 z-10 hidden rounded-lg bg-tray px-2 py-1 text-center text-xs font-bold group-focus-visible:block">
+                Arrows to move · Space to {draft ? 'lift' : 'lower'} the pen
+              </span>
+            </div>
             {looking && <motion.div role="status" aria-label={`Peeking at ${nameOf(s, peek.targetId)}’s drawing`} initial={{ rotate: -4, y: -24 }} animate={{ rotate: 1, y: 0 }} transition={{ duration: .18 }}
               className="pointer-events-none absolute inset-0 overflow-hidden rounded-[6px] border-5 border-[#ffe7a3] bg-[#fff7e6] shadow-[0_14px_24px_#1d132066]">
               <Drawing strokes={peek.drawing}/>

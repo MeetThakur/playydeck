@@ -6,11 +6,14 @@ import { Server, type Socket } from 'socket.io';
 import {
   BOT_NAMES,
   ErrorCode,
+  LIVE_FRAME_MS,
+  LIVE_STEP_MS,
   clientEventSchemas,
   serverEventNames,
   type ClientEventName,
   type ClientEventPayload,
   type GameType,
+  type LiveFrame,
   type Look,
   type RoomSnapshot,
   type SessionPayload,
@@ -18,7 +21,7 @@ import {
 import { defaultConfig, type ServerConfig } from './config.js';
 import { ENGINES, isIdle, type BaseState, type EngineAction, type EngineEvent } from './engines.js';
 import { RateLimiter } from './rateLimiter.js';
-import { RoomRegistry, newPlayerId, newReconnectToken, type Room } from './rooms.js';
+import { RoomRegistry, newPlayerId, newReconnectToken, type LiveRoom, type Room } from './rooms.js';
 
 interface Session {
   roomCode: string;
@@ -105,6 +108,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     if (room.wake) clearTimeout(room.wake);
     if (room.botWake) clearTimeout(room.botWake);
     room.wake = room.botWake = null;
+    stopLive(room);
   };
 
   const ctx = () => ({ now: clock(), rng, revealMs: config.revealDurationMs, timerScale: config.timerScale });
@@ -202,6 +206,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       registry.delete(room.code);
       return true;
     }
+    room.state = engine.live?.watched?.(room.state, room.sockets.size > 0, clock()) ?? room.state;
+    syncLive(room);
     if (!wasOver) for (const id of engine.winners(room.state) ?? []) room.wins[id] = (room.wins[id] ?? 0) + 1;
     emitGameEvents(room, res.events);
     broadcastSnapshots(room, skipSocket);
@@ -231,21 +237,85 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     }, delay);
   }
 
+  function stopLive(room: Room): void {
+    if (room.live?.loop) clearInterval(room.live.loop);
+    room.live = null;
+  }
+
+  /** Makes sure the moving world, if this game has one, is the one the rules are asking for. */
+  function syncLive(room: Room): void {
+    const game = ENGINES[room.gameType].live;
+    const key = game?.key(room.state) ?? null;
+    if (!game || key === null) return stopLive(room);
+    if (room.live?.key !== key) {
+      stopLive(room);
+      const sim = game.create(room.state, rng);
+      room.live = { key, sim, pilot: null, steer: new Map(), loop: null, steppedAt: clock(), sentAt: 0 };
+    }
+    const live = room.live!;
+    live.sim.people?.(new Set(room.state.players.filter((p) => p.connected).map((p) => p.id)));
+    if (room.bots.size) live.pilot ??= game.pilot(live.sim);
+    live.loop ??= setInterval(() => runLive(room, live), LIVE_STEP_MS);
+  }
+
+  function runLive(room: Room, live: LiveRoom): void {
+    const game = ENGINES[room.gameType].live;
+    const now = clock();
+    const dt = LIVE_STEP_MS / 1000;
+    // Nobody watching, or nothing to move: time doesn't pass.
+    if (!game?.running(room.state) || room.sockets.size === 0) live.steppedAt = now;
+    // After a hiccup, catch up a little rather than jumping.
+    if (now - live.steppedAt > 120) live.steppedAt = now - 120;
+    while (now - live.steppedAt >= LIVE_STEP_MS) {
+      live.steppedAt += LIVE_STEP_MS;
+      live.pilot?.update?.(dt);
+      if (live.pilot) for (const id of room.bots) live.steer.set(id, live.pilot.steer(id));
+      live.sim.step(dt, live.steer);
+      const news = live.sim.news();
+      if (!news) continue;
+      sendFrame(room, live, now);
+      dispatch(room, news);
+      if (room.live !== live || !game?.running(room.state)) return;
+    }
+    if (now - live.sentAt >= LIVE_FRAME_MS - 4) sendFrame(room, live, now);
+  }
+
+  function sendFrame(room: Room, live: LiveRoom, now: number): void {
+    live.sentAt = now;
+    const e = live.sim.events();
+    const frame: LiveFrame = { t: now, f: live.sim.frame(), ...(e.length ? { e } : {}) };
+    for (const sid of room.sockets.values()) {
+      // A late position is worthless, because the next one replaces it. Happenings only come once.
+      if (e.length) io.to(sid).emit('live', frame);
+      else io.to(sid).volatile.emit('live', frame);
+    }
+  }
+
   /** Lets the first bot with something to do think for a moment, then act. Each move triggers the next. */
   function scheduleBots(room: Room, attempt = 0): void {
     if (room.botWake) clearTimeout(room.botWake);
     room.botWake = null;
     const bot = ENGINES[room.gameType].bot;
     if (!bot || room.sockets.size === 0) return;
-    const moves = [...room.bots].flatMap((id) => bot(room.state, id, rng, randomUUID()) ?? []);
-    const next = moves.sort((a, b) => a.delayMs - b.delayMs)[0];
+    // Each bot keeps to the moment it first settled on, or a busy table would keep putting the slow ones off.
+    const turn = `${room.state.phase}:${(room.state.timer as { seq?: number } | null)?.seq ?? ''}`;
+    const now = clock();
+    const moves = [...room.bots].flatMap((id) => {
+      const move = bot(room.state, id, rng, randomUUID());
+      const plan = room.botPlans.get(id);
+      if (!move) room.botPlans.delete(id);
+      else if (plan?.turn !== turn) room.botPlans.set(id, { turn, at: now + move.delayMs * config.timerScale });
+      return move ? [{ id, action: move.action, at: room.botPlans.get(id)!.at }] : [];
+    });
+    const next = moves.sort((a, b) => a.at - b.at)[0];
     if (!next || attempt > 5) return;
     room.botWake = setTimeout(() => {
       room.botWake = null;
       if (registry.get(room.code) !== room) return;
+      room.botPlans.delete(next.id);
       // The board may have changed while it was thinking, so a refused move just means think again.
       if (!dispatch(room, next.action)) scheduleBots(room, attempt + 1);
-    }, next.delayMs * config.timerScale);
+    }, Math.max(0, next.at - clock()));
   }
 
   function bind(room: Room, socket: GameSocket, playerId: string): void {
@@ -256,7 +326,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
 
   /** Dresses a player. Colours tell people apart, so a colour somebody else has is refused (returns false). */
   function dress(room: Room, playerId: string, look: Look): boolean {
-    room.looks[playerId] = { shape: look.shape, hat: look.hat };
+    room.looks[playerId] = { shape: look.shape, hat: look.hat, extra: look.extra };
     if (room.state.players.some((p) => p.id !== playerId && p.color === look.color)) return false;
     room.state = { ...room.state, players: room.state.players.map((p) => (p.id === playerId ? { ...p, color: look.color } : p)) };
     return true;
@@ -297,6 +367,8 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     room.gameType = gameType;
     room.state = { ...state, players: state.players.map((p) => ({ ...p, color: colors.get(p.id) ?? p.color })) };
     room.bots = new Set(bots.map((p) => p.id));
+    room.botPlans.clear();
+    syncLive(room);
     emitToRoom(room, 'game_changed', { gameType });
     broadcastSnapshots(room);
     schedule(room);
@@ -357,6 +429,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
           code, hostId: playerId, hostName: p.name.replace(/\s+/g, ' '), hostToken: newReconnectToken(), now: clock(), graceMs: config.disconnectGraceMs,
         }),
         bots: new Set(),
+        botPlans: new Map(),
         looks: {},
         wins: {},
         creatorIp: ip,
@@ -364,6 +437,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
         emptySince: null,
         wake: null,
         botWake: null,
+        live: null,
       };
       registry.add(room);
       if (p.look) dress(room, playerId, p.look);
@@ -410,7 +484,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       on(name, (p) => {
         const { room, playerId } = current();
         if (only && ![only].flat().includes(room.gameType)) return;
-        dispatch(room, { ...toAction(p), playerId, actionId: p.actionId } as EngineAction, socket);
+        dispatch(room, { ...toAction(p), playerId, actionId: (p as { actionId?: string }).actionId } as EngineAction, socket);
       });
     }
     /** Same name and fields on the wire and in the engine. */
@@ -470,7 +544,28 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
     same('forgery_done', 'forgery');
     same('forgery_peek', 'forgery');
     same('forgery_vote', 'forgery');
-    play('next_round', () => ({ type: 'next_round' }), ['forgery', 'rankpanic']);
+    play('next_round', () => ({ type: 'next_round' }), ['forgery', 'rankpanic', 'shove', 'fine', 'pivot']);
+
+    // Shove
+    same('update_shove_settings', 'shove');
+    same('shove_aim', 'shove');
+    same('shove_banana', 'shove');
+
+    // Everything's Fine
+    same('update_fine_settings', 'fine');
+    same('fine_use', 'fine');
+    same('fine_brace', 'fine');
+    same('fine_sabotage', 'fine');
+    same('fine_accuse', 'fine');
+
+    // Pivot! and Hang On
+    same('update_pivot_settings', 'pivot');
+    same('update_hangon_settings', 'hangon');
+    on('steer', (p) => {
+      const s = socket.data.session;
+      const live = s && registry.get(s.roomCode)?.live;
+      if (live) live.steer.set(s.playerId, p);
+    });
 
     // The room itself
     on('send_emote', (p) => {
@@ -511,6 +606,7 @@ export function createGameServer(overrides: Partial<ServerConfig> = {}, clock: (
       const room = s && registry.get(s.roomCode);
       if (!s || !room || room.sockets.get(s.playerId) !== socket.id) return;
       room.sockets.delete(s.playerId);
+      room.live?.steer.delete(s.playerId);
       dispatch(room, { type: 'disconnect', playerId: s.playerId });
       touchEmpty(room);
     });

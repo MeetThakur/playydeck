@@ -104,15 +104,14 @@ function setTurn(s: BarricadeGameState, id: string, ctx: BarricadeCtx, ev: Barri
 const isStuck = (s: BarricadeGameState, p: BarricadePlayerInternal): boolean =>
   p.barricadesRemaining === 0 && !getValidMoves(p.position, s.players, s.walls).length && !getHammerMoves(p, s.players, s.walls).length;
 
-/** The next seat round the table that can act. Call it while `fromId` is still seated. */
-function seatAfter(s: BarricadeGameState, fromId: string | null): string {
-  const at = s.players.findIndex((p) => p.id === fromId);
-  const order = [...s.players.slice(at + 1), ...s.players.slice(0, at + 1)];
+/** The next seat round the table that can act, starting at the given index. */
+function seatFrom(s: BarricadeGameState, at: number): string {
+  const order = [...s.players.slice(at), ...s.players.slice(0, at)];
   return (order.find((p) => p.connected && !isStuck(s, p)) ?? order.find((p) => p.connected) ?? order[0]!).id;
 }
 
 const passTurn = (s: BarricadeGameState, ctx: BarricadeCtx, ev: BarricadeGameEvent[]): void =>
-  setTurn(s, seatAfter(s, s.activeId), ctx, ev);
+  setTurn(s, seatFrom(s, s.players.findIndex((p) => p.id === s.activeId) + 1), ctx, ev);
 
 function startGame(s: BarricadeGameState, ctx: BarricadeCtx, ev: BarricadeGameEvent[]): void {
   const here = s.players.filter((p) => p.connected);
@@ -149,18 +148,20 @@ function win(s: BarricadeGameState, p: BarricadePlayerInternal, ev: BarricadeGam
 
 /** A game paused for its host carries on as soon as whoever is host now is here. */
 function resumeIfHosted(s: BarricadeGameState, ctx: BarricadeCtx, ev: BarricadeGameEvent[]): void {
-  if (s.phase !== BarricadePhase.PAUSED || !s.players.find((p) => p.id === s.hostId)?.connected) return;
-  s.phase = BarricadePhase.PLAYING;
-  s.pausedFrom = null;
-  if (s.timer) s.timer.deadline = ctx.now + (s.timer.remainingMs ?? 0);
-  ev.push({ type: 'resumed' });
-  // Whoever's turn it was may have dropped during the pause.
-  if (!s.players.find((p) => p.id === s.activeId)?.connected) passTurn(s, ctx, ev);
+  if (s.phase === BarricadePhase.PAUSED && s.players.find((p) => p.id === s.hostId)?.connected) {
+    s.phase = BarricadePhase.PLAYING;
+    s.pausedFrom = null;
+    if (s.timer) s.timer.deadline = ctx.now + (s.timer.remainingMs ?? 0);
+    ev.push({ type: 'resumed' });
+  }
+  // The active seat may be empty after a pause or when everyone was away.
+  if (s.phase === BarricadePhase.PLAYING && !s.players.find((p) => p.id === s.activeId)?.connected
+    && s.players.some((p) => p.connected)) passTurn(s, ctx, ev);
 }
 
 function remove(s: BarricadeGameState, id: string, ctx: BarricadeCtx, ev: BarricadeGameEvent[]): void {
-  const heir = s.activeId === id ? seatAfter(s, id) : null;
-  s.players = s.players.filter((p) => p.id !== id);
+  const seat = s.players.findIndex((p) => p.id === id);
+  s.players.splice(seat, 1);
   ev.push({ type: 'player_removed', playerId: id });
   if (!s.players.length) return;
   if (s.hostId === id) {
@@ -169,7 +170,7 @@ function remove(s: BarricadeGameState, id: string, ctx: BarricadeCtx, ev: Barric
   }
   if (s.phase !== BarricadePhase.PLAYING && s.phase !== BarricadePhase.PAUSED) return;
   if (s.players.length < BARRICADE_MIN_PLAYERS) return win(s, s.players[0]!, ev);
-  if (heir) setTurn(s, heir, ctx, ev);
+  if (s.activeId === id) setTurn(s, seatFrom(s, seat), ctx, ev);
   resumeIfHosted(s, ctx, ev);
 }
 

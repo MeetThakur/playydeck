@@ -11,7 +11,7 @@ import { BOUNCE, Popover, SPRING, useCountdown } from './controls';
 import { Piece, type Mood } from './Piece';
 
 export const GAME_NAMES: Record<GameType, string> = {
-  dibs: 'Dibs', barricade: 'Barricade', battleship: 'Battleship', blindspot: 'Blindspot', storychain: 'Storychain', forgery: 'Forgery', rankpanic: 'Rank Panic',
+  dibs: 'Dibs', barricade: 'Barricade', battleship: 'Battleship', blindspot: 'Blindspot', storychain: 'Storychain', forgery: 'Forgery', rankpanic: 'Rank Panic', shove: 'Shove', fine: 'Everything’s Fine', pivot: 'Pivot!', hangon: 'Hang On',
 };
 
 export interface Clock { deadline: number | null; totalMs: number; paused?: boolean }
@@ -100,14 +100,14 @@ export function TopBar({ s, menu }: { s?: RoomSnapshot; menu?: ReactNode }) {
   const { client } = useGame();
   const midGame = !!s && s.phase !== 'LOBBY';
   return (
-    <header className="relative z-30 flex h-16 shrink-0 items-center gap-2 px-3 pt-[env(safe-area-inset-top)] sm:px-5">
+    <header className="relative z-30 flex h-16 shrink-0 items-center gap-0.5 px-2 pt-[env(safe-area-inset-top)] min-[420px]:gap-2 min-[420px]:px-3 sm:px-5">
       {s ? <span className="hidden sm:block"><Wordmark /></span> : <Wordmark />}
       {s && midGame && <RoomCode code={s.code} />}
       <span className="flex-1" />
       {menu}
-      <AccountNav compact={!!s} />
+      {/* With a game's own buttons up here too, the smallest phones keep what matters mid-game: sound, and the way out. */}
+      <span className={menu ? 'flex gap-2 max-[419px]:hidden' : 'contents'}><AccountNav compact={!!s} /><ThemeToggle /></span>
       <SoundToggle />
-      <ThemeToggle />
       {s && (midGame ? (
         <ConfirmButton
           label={<LogOut size={20} />}

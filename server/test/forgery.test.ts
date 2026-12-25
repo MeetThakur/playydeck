@@ -133,6 +133,20 @@ describe('Forgery voting', () => {
 });
 
 describe('Forgery upkeep', () => {
+  it('keeps the ballot and paintings that decided the verdict after a voter leaves', () => {
+    const t = game(['a', 'b', 'c']);
+    toVote(t);
+    const f = t.s.forgerId!;
+    const [x, y] = honest(t) as [string, string];
+    vote(t, x, f); vote(t, y, f); vote(t, f, x);
+    const reveal = view(t, y).reveal!;
+    expect(reveal.caught).toBe(true);
+    t.do({ type: 'leave', playerId: x });
+    expect(view(t, y).reveal).toEqual(reveal);
+    expect(reveal.players).toContainEqual(expect.objectContaining({ id: x, name: x }));
+    expect(t.s.players.map((p) => p.id)).not.toContain(x);
+  });
+
   it('limits ink, and undo gives it back', () => {
     const t = game(['a', 'b', 'c']);
     t.timeUp();

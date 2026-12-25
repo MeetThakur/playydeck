@@ -1,9 +1,13 @@
 # Playdeck
 
-*Seven quick multiplayer games for friends, in the browser.* Make a room, send the link, play. Works on laptops and phones, light and dark.
+*Eleven quick multiplayer games for friends, in the browser.* Make a room, send the link, play. Works on laptops and phones, light and dark.
 
 | Game | Players | In one line |
 |---|---|---|
+| **Pivot!** | 1–8 | All of you carry one sofa. Mind the vase. |
+| **Hang On** | 1–8 | One rope, one mountain. If you let go, they all feel it. |
+| **Everything's Fine** | 2–8 | A sinking submarine where everyone has somebody else's instructions. |
+| **Shove** | 2–8 | Aim in secret, launch together, don't fall off. |
 | **Dibs** | 2–6 | Call dibs out loud, then secretly decide whether you meant it. |
 | **Forgery** | 3–8 | Draw it from memory. One of you never saw it. |
 | **Rank Panic** | 3–8 | How well do you know your friends' terrible taste? |
@@ -14,14 +18,28 @@
 
 - **No accounts, no database.** Rooms live in memory and are joined with a code or link (`/?room=ABCDE`). Optional login, friends and cloud lists switch on when Supabase is configured.
 - **One room, all night.** The host can switch games without anyone leaving, and the room keeps a tally of wins.
-- **Your own character.** Pick a colour, shape and hat; it is remembered in your browser and follows you into every game.
-- **Bots** can fill seats in Dibs, Barricade and Battleship, so you can try those alone.
+- **Your own character.** Pick a colour, one of 20 shapes, a hat and a face; it is remembered in your browser and follows you into every game.
+- **Bots** can fill seats in Pivot!, Hang On, Shove, Dibs, Barricade and Battleship, so you can try those alone.
 - **The server is the referee.** It checks every move, owns every timer, and only sends each player what they are allowed to see.
 
 ## Contents
 [The games](#the-games) · [Repo layout](#repo-layout) · [Setup](#setup) · [Develop](#develop) · [Test](#test) · [Configuration](#configuration) · [Deploy](#deploy) · [Known limitations](#known-limitations) · [Security notes](#security-notes)
 
 ## The games
+
+### Pivot!
+Everyone holds one heavy thing by the edge and pushes where they steer. Push together and it moves; push apart and it turns. Holding the button lets you shuffle round to a better spot. Six houses, from a sofa through one door to Grandad, asleep, past three cats. Bumps and breakages come off a £500 deposit, being late costs £150 and another go, and at zero you're fired.
+Alone, you carry normally and hold the button to turn. `server/test/pivot.test.ts` checks every house can be got through by 1, 2, 4 and 8.
+
+### Hang On
+Climbing wears your grip out and ledges give it back. If you slip, you hang from whoever is beside you on the rope. If they're holding on they catch you, friends next to them share the weight, and holding on while steering up hauls you in. A storm rises behind you; rocks, wind, bare ice, crumbling ledges and territorial goats do the rest. Camps are checkpoints, and the team shares three rescues.
+Mountains are dealt from hand-drawn pieces, and only ones with a rest within reach all the way up are used.
+
+### Everything's Fine
+You each have a panel of silly controls, and the orders for them appear on other people's screens, so you have to talk. Missed orders and wild button-mashing damage the hull. Survive seven dives. With four or more, one of you can secretly be a stowaway who wants to sink it.
+
+### Shove
+Everyone aims in secret, then all the pieces launch at once. Points for knocking people off and for being last on the table, whose edge crumbles every turn. Once you're out you hide banana skins.
 
 ### Dibs
 Each round, dishes worth 1 to 9 points land on the table. First everyone **calls dibs** on one, and all the calls are shown. Then everyone **grabs** in secret, and all the hands shoot out at once.
@@ -65,9 +83,11 @@ server/   Node + TypeScript + Socket.IO (Express only serves /health)
   src/engines.ts        one small interface every game implements
   src/gameServer.ts     sockets, sessions, rate limits, timers, bots, switching games
   src/table.ts          seats, host, clock and reconnects, shared by the newer games
+  src/live.ts           the 60-a-second world beside the rules, for Pivot! and Hang On
   src/<game>/           pure rules (state + action -> state + events), per-player snapshot, bot
 client/   React 19 + Vite 7 + Tailwind CSS 4 + motion
   src/ui/               the shared table: Stage, Lobby, Finale, Piece (players), controls
+  src/lib/live.ts       glides between server updates and sends the thumbstick
   src/lib/sound.ts      every sound, synthesised in the browser
   src/screens/<game>/   one folder per game (`game/` on the server is Blindspot)
 DESIGN.md               the design rules; read before touching the client
@@ -134,7 +154,7 @@ Fixed in code: rooms are deleted after 30 minutes with nobody connected, max mes
 | Variable | Default | Purpose |
 |---|---|---|
 | `VITE_SERVER_URL` | `http://localhost:3001` | URL of the game server (HTTPS in production, no trailing slash). Baked in at build time. |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | unset | Optional. Enables login, friends and cloud decks. Leave unset to run without accounts. |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | unset | Optional. Enables login, friends and cloud decks. Apply everything in `supabase/migrations` first: the second file is what keeps accounts private. Leave unset to run without accounts. |
 
 ## Deploy
 
@@ -190,7 +210,7 @@ Open the site in two browsers, create a room in one and join from the invite lin
 - **Seats are tied to a browser.** Your seat is tied to a token kept in that browser (even with login), so closing the tab for good means rejoining with a new name.
 - **Rate limits are per IP.** Players sharing one network (a school, an office) share the room-creation and join budgets.
 - **Only built-in categories have server-side lists;** the hand-written built-in lists are small (24 items each).
-- Late joiners can't enter a round in progress; they can join between rounds.
+- New players can join any game in the lobby. Blindspot also allows new players to join between rounds.
 
 ## Security notes
 

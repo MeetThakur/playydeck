@@ -9,7 +9,8 @@
 .rank-board {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: center;
+  align-content: safe center;
+  overflow-y: auto;
   align-items: center;
   justify-items: center;
   gap: clamp(5px, 1.3dvh, 14px);
@@ -77,14 +78,17 @@
   max-width: 500px;
   gap: 4px;
 }
-.rank-marks, .rank-rows {
+.rank-slots {
   display: grid;
-  grid-template-rows: repeat(5, var(--slot-height));
+  grid-template-rows: repeat(5, minmax(var(--slot-height), auto));
   row-gap: var(--slot-gap);
 }
+.rank-marks, .rank-rows {
+  display: grid;
+  grid-area: 1 / 1 / -1;
+  grid-template-rows: subgrid;
+}
 .rank-marks {
-  position: absolute;
-  inset: 0;
   pointer-events: none;
 }
 .rank-marks > div {
@@ -270,6 +274,5 @@
     margin-top: 14px;
     gap: 8px 4px;
   }
-  [data-table="rankpanic"] section[aria-label="Table"] > ul > li { width: 73px; }
   [data-table="rankpanic"] section[aria-label="Table"] > div:last-child { margin-top: 14px; }
 }

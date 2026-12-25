@@ -30,7 +30,7 @@ const TIMER_OPTIONS = STORYCHAIN_TURN_TIMEOUT_OPTIONS.map((t) => ({
 export function StorychainScreen({ snapshot: s }: { snapshot: RoomSnapshot }) {
   const sc = s.storychain;
   // Draft lives above WritingStage so re-renders or timer/presence snapshots never wipe it.
-  const turnKey = sc ? `${s.code}:${sc.turnNumber}:${sc.phase}` : '';
+  const turnKey = sc ? `${s.code}:${sc.gameId}:${sc.turnNumber}:${sc.phase}` : '';
   const [draftState, setDraftState] = useState<{ key: string; text: string }>({ key: turnKey, text: '' });
   const draft = draftState.key === turnKey ? draftState.text : '';
   const setDraft = (text: string) => setDraftState({ key: turnKey, text });

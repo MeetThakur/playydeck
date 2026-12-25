@@ -18,11 +18,19 @@ export const ROOM_CODE_LENGTH = 5;
 /** One per person in a room. */
 export const PLAYER_COLORS = ['coral', 'sky', 'lime', 'violet', 'amber', 'pink', 'teal', 'slate'] as const;
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
-/** In the same order as PLAYER_COLORS: the shape each colour comes in unless somebody picks another. */
-export const PIECE_SHAPES = ['circle', 'square', 'flower', 'triangle', 'pentagon', 'heart', 'drop', 'ghost'] as const;
+/** The first eight are in the same order as PLAYER_COLORS: the shape each colour comes in unless somebody picks another. */
+export const PIECE_SHAPES = [
+  'circle', 'square', 'flower', 'triangle', 'pentagon', 'heart', 'drop', 'ghost',
+  'cat', 'bunny', 'bear', 'frog', 'star', 'cloud', 'mushroom', 'toast', 'cactus', 'egg', 'monster', 'fish',
+] as const;
 export type PieceShape = (typeof PIECE_SHAPES)[number];
-export const HATS = ['none', 'party', 'beanie', 'tophat', 'cowboy', 'propeller', 'chef', 'headphones', 'horns', 'halo', 'flower', 'bow'] as const;
+export const HATS = ['none', 'party', 'beanie', 'tophat', 'cowboy', 'propeller', 'chef', 'headphones', 'horns', 'halo', 'flower', 'bow',
+  'pirate', 'wizard', 'viking', 'cap', 'duck', 'sprout', 'pan', 'candle', 'sombrero', 'snorkel', 'grad', 'cone',
+] as const;
 export type Hat = (typeof HATS)[number];
+/** Worn on the face, together with any hat. */
+export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'monocle', 'eyepatch', 'freckles', 'blush', 'beard', 'stars'] as const;
+export type Extra = (typeof EXTRAS)[number];
 
 export const ANSWER_TIMEOUT_OPTIONS = [null, 15, 30, 45, 60] as const;
 export const TURN_TIMEOUT_OPTIONS = [null, 30, 60, 90, 120] as const;
@@ -164,6 +172,70 @@ export const FORGERY_PARTS = {
 } as const;
 export const FORGERY_POINTS = { escaped: 3, caughtByVoter: 2, spottedAnyway: 1 } as const;
 
+// ---------- Shove constants ----------
+export const SHOVE_MIN_PLAYERS = 2;
+export const SHOVE_MAX_PLAYERS = 8;
+export const SHOVE_BOUTS_OPTIONS = [1, 3, 5] as const;
+export const SHOVE_AIM_OPTIONS = [8, 12, 20] as const;
+/** The table starts 1000 across, centred on (0, 0). */
+export const SHOVE_TABLE = 500;
+/** One a bout, in this order, then round again. */
+export const SHOVE_SHAPES = ['round', 'donut', 'bumpers', 'square'] as const;
+/** Milliseconds between the positions in a replay. */
+export const SHOVE_FRAME_MS = 40;
+/** After everything stops: a beat, the edge crumbles, another beat. */
+export const SHOVE_SETTLE_MS = 1900;
+export const SHOVE_BOUT_END_MS = 5500;
+export const SHOVE_POINTS = { knock: 1, last: 3 } as const;
+
+// ---------- Everything's Fine constants ----------
+export const FINE_MIN_PLAYERS = 2;
+export const FINE_MAX_PLAYERS = 8;
+/** Survive this many dives to win. */
+export const FINE_DIVES = 7;
+export const FINE_HULL = 100;
+export const FINE_BRIEFING_MS = 5_000;
+export const FINE_BREATHER_MS = 9_000;
+export const FINE_ACCUSE_MS = 20_000;
+export const FINE_BRACE_MS = 4_500;
+export const FINE_DIAL_MAX = 5;
+/** With a stowaway aboard, the crew must get this deep to beat them. */
+export const FINE_STOWAWAY_MIN_PLAYERS = 4;
+export const FINE_HAZARDS = ['brace', 'octopus', 'dark', 'spin'] as const;
+
+// ---------- Live movement (Pivot!, Hang On) ----------
+/** The server moves the world this often, and tells everyone about it a little less often. */
+export const LIVE_STEP_MS = 1000 / 60;
+export const LIVE_FRAME_MS = 50;
+/** How often a client may send its controls. */
+export const LIVE_STEER_MS = 50;
+
+// ---------- Pivot! constants ----------
+export const PIVOT_MIN_PLAYERS = 1;
+export const PIVOT_MAX_PLAYERS = 8;
+/** Pounds. Breaking things costs money; at zero you're fired. */
+export const PIVOT_DEPOSIT = 500;
+/** Knocked off for running out of time, before you try that house again. */
+export const PIVOT_LATE = 150;
+/** A pound a second for being early, up to this. */
+export const PIVOT_MAX_TIP = 60;
+export const PIVOT_CELL = 60;
+export const PIVOT_MOVER_R = 20;
+export const PIVOT_BRIEFING_MS = 4_000;
+export const PIVOT_BETWEEN_MS = 7_000;
+
+// ---------- Hang On constants ----------
+export const HANGON_MIN_PLAYERS = 1;
+export const HANGON_MAX_PLAYERS = 8;
+export const HANGON_CELL = 40;
+export const HANGON_COLS = 20;
+export const HANGON_CLIMBER_R = 17;
+export const HANGON_ROPE = 150;
+/** Rescues the whole team shares. */
+export const HANGON_FLARES = 3;
+export const HANGON_BRIEFING_MS = 4_000;
+export const HANGON_RESCUE_MS = 3_500;
+
 // ---------- Live reactions ----------
 /** Faces a player's piece can pull at any time, in any game. */
 export const EMOTES = ['laugh', 'wow', 'cry', 'angry', 'love', 'sus'] as const;
@@ -171,7 +243,7 @@ export const EMOTES = ['laugh', 'wow', 'cry', 'angry', 'love', 'sus'] as const;
 export const DIBS_LINES = { mean_it: 'I mean it.', try_me: 'Try me.', all_yours: 'All yours.', liar: 'Liar!' } as const;
 
 /** Games the server can play a seat in. */
-export const BOT_GAMES = ['dibs', 'barricade', 'battleship'] as const;
+export const BOT_GAMES = ['pivot', 'hangon', 'shove', 'dibs', 'barricade', 'battleship'] as const;
 export const BOT_NAMES = ['Biscuit', 'Pickle', 'Mochi', 'Turnip', 'Waffles', 'Noodle'] as const;
 
 /** How long a disconnected player is waited for before the game moves on. */

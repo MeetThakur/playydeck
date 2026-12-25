@@ -48,6 +48,7 @@ export interface StorychainScore {
 
 export interface StorychainGameState {
   code: string;
+  gameId: string;
   hostId: string;
   phase: StorychainPhase;
   pausedFrom: StorychainPhase | null;
@@ -94,7 +95,7 @@ export interface StorychainResult {
 
 export type StorychainGameEvent =
   | { type: 'game_started'; phase: StorychainPhase }
-  | { type: 'storychain_sentence_submitted'; sentence: PublicSentence }
+  | { type: 'storychain_sentence_submitted' }
   | { type: 'storychain_turn_changed'; activeId: string; turnNumber: number }
   | { type: 'storychain_game_over' }
   | { type: 'storychain_reaction_updated'; sentenceId: string; reactions: Record<string, string[]> }

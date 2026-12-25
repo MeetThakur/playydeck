@@ -339,7 +339,7 @@ export function RevealStage({ s, sc }: { s: RoomSnapshot; sc: StorychainSnapshot
               tabIndex={0}
               aria-label="Advance reading"
               onKeyDown={(e) => {
-                if (e.key === ' ' || e.key === 'Enter') {
+                if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) {
                   e.preventDefault();
                   skipAhead();
                 }

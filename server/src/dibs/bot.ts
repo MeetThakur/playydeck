@@ -64,7 +64,7 @@ function readTheTable(s: DibsGameState, botId: string, values: number[], mul: nu
       const hands = s.players.map((p, i) => {
         let r = rng();
         const k = Math.max(0, plans[i]!.findIndex((q) => (r -= q) <= 0));
-        return { playerId: p.id, call: p.call, grab: ids[k]! };
+        return { playerId: p.id, call: p.call, grab: ids[k]!, score: p.score };
       });
       hands.forEach((h, i) => {
         const planned = h.grab;

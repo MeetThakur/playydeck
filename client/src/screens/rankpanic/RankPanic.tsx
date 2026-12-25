@@ -19,10 +19,11 @@ export function RankPanicScreen({ snapshot: s }: { snapshot: RoomSnapshot }) {
   if (!d) return null;
   if (d.phase === RankPanicPhase.LOBBY) return <RankPanicLobby s={s} d={d} />;
   if (d.phase === RankPanicPhase.GAME_OVER) return <RankPanicFinale s={s} d={d} />;
-  return d.prompt && <Round key={`${s.code}-${d.round}`} s={s} d={d} prompt={d.prompt} />;
+  const promptId = d.promptId ?? d.round;
+  return d.prompt && <Round key={`${s.code}-${promptId}`} s={s} d={d} prompt={d.prompt} promptId={promptId} />;
 }
 
-function Round({ s, d, prompt }: { s: RoomSnapshot; d: RankPanicSnapshot; prompt: RankPrompt }) {
+function Round({ s, d, prompt, promptId }: { s: RoomSnapshot; d: RankPanicSnapshot; prompt: RankPrompt; promptId: number }) {
   const { client } = useGame();
   const [order, setOrder] = useState(() => d.yourOrder ?? d.dealt);
   const [grabbed, setGrabbed] = useState(false);
@@ -42,7 +43,7 @@ function Round({ s, d, prompt }: { s: RoomSnapshot; d: RankPanicSnapshot; prompt
     setOrder(next);
     setGrabbed(true);
     play('tap');
-    client.rankPanicOrder(next, false);
+    client.rankPanicOrder(promptId, next, false);
   };
 
   return (
@@ -84,7 +85,7 @@ function Round({ s, d, prompt }: { s: RoomSnapshot; d: RankPanicSnapshot; prompt
                 <button type="button" className={`${locked ? 'btn-secondary' : 'btn-primary'} min-h-11 shrink-0`} onClick={(e) => {
                   play(locked ? 'tap' : 'lock');
                   if (!locked) burstFrom(e.currentTarget, 'dust', undefined, 0.55);
-                  client.rankPanicOrder(order, !locked);
+                  client.rankPanicOrder(promptId, order, !locked);
                 }}>
                   {locked ? <LockOpen size={16} /> : <Lock size={16} />}{locked ? 'Unlock' : 'Lock it in'}
                 </button>

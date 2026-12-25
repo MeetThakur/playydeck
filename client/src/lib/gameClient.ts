@@ -9,7 +9,10 @@ import {
   type BattleshipSpecialKind,
   type DibsSettingsPatch,
   type EmoteId,
+  type FineSettingsPatch,
   type ForgerySettingsPatch,
+  type HangOnSettingsPatch,
+  type PivotSettingsPatch,
   type ForgeryStroke,
   type GameType,
   type ListSelection,
@@ -19,6 +22,8 @@ import {
   type ServerEventName,
   type SessionPayload,
   type SettingsPatch,
+  type ShoveAim,
+  type ShoveSettingsPatch,
   type StorychainSettingsPatch,
 } from '@whoami/shared';
 
@@ -273,8 +278,8 @@ export class GameClient {
   updateRankPanicSettings(settings: RankPanicSettingsPatch): void {
     this.send('update_rankpanic_settings', { settings });
   }
-  rankPanicOrder(order: number[], locked: boolean): void {
-    this.send('rankpanic_order', { order, locked });
+  rankPanicOrder(promptId: number, order: number[], locked: boolean): void {
+    this.send('rankpanic_order', { promptId, order, locked });
   }
   updateForgerySettings(settings: ForgerySettingsPatch): void {
     this.send('update_forgery_settings', { settings });
@@ -292,6 +297,36 @@ export class GameClient {
   }
   forgeryVote(suspectId: string): void {
     this.send('forgery_vote', { suspectId });
+  }
+  updateShoveSettings(settings: ShoveSettingsPatch): void {
+    this.send('update_shove_settings', { settings });
+  }
+  shoveAim(aim: ShoveAim, locked: boolean): void {
+    this.send('shove_aim', { aim, locked });
+  }
+  shoveBanana(x: number, y: number): void {
+    this.send('shove_banana', { x, y });
+  }
+  updateFineSettings(settings: FineSettingsPatch): void {
+    this.send('update_fine_settings', { settings });
+  }
+  fineUse(controlId: string, value: number): void {
+    this.send('fine_use', { controlId, value });
+  }
+  fineBrace = (): void => this.send('fine_brace');
+  fineSabotage = (): void => this.send('fine_sabotage');
+  fineAccuse(suspectId: string | null): void {
+    this.send('fine_accuse', { suspectId });
+  }
+  updatePivotSettings(settings: PivotSettingsPatch): void {
+    this.send('update_pivot_settings', { settings });
+  }
+  updateHangOnSettings(settings: HangOnSettingsPatch): void {
+    this.send('update_hangon_settings', { settings });
+  }
+  /** Whole numbers, -100 to 100. Sent far too often to need an id. */
+  steer(x: number, y: number, hold: boolean): void {
+    this.socket.emit('steer', { x, y, hold });
   }
   emote = (emote: EmoteId): void => this.send('send_emote', { emote });
   changeGame = (gameType: GameType): void => this.send('change_game', { gameType });

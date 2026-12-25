@@ -45,6 +45,7 @@ export interface BattleshipGameState {
   pausedFrom: BattleshipPhase | null;
   settings: BattleshipSettings;
   players: BattleshipPlayerInternal[];
+  finalPlayers?: BattleshipPlayerInternal[];
   activeId: string | null;
   turnCount: number;
   winnerId: string | null;

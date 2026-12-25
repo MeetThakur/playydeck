@@ -102,11 +102,30 @@ describe('a round of Dibs', () => {
     expect(r.players.map((p) => [p.kept, p.broke])).toEqual([[0, 1], [1, 0], [1, 0]]);
   });
 
-  it('scores never go below zero', () => {
+  it('transfers only what each slapped thief can pay, including in the reveal', () => {
+    const t = start(['a', 'b', 'c', 'd']);
+    t.s.players[2]!.score = 1;
+    const [x, y] = t.s.dishes.map((d) => d.value);
+    t.call('a', 0); t.call('b', 1); t.call('c', 2); t.call('d', 3);
+    t.grab('a', 0); t.grab('b', 1); t.grab('c', 0); t.grab('d', 1);
+    expect(t.s.players.map((p) => p.score)).toEqual([x! + 1, y, 0, 0]);
+    const outcomes = snapshotForDibs(t.s, 'a').dibs!.reveal!.flatMap((r) => r.outcomes);
+    expect(Object.fromEntries(outcomes.map((o) => [o.playerId, o.delta]))).toEqual({ a: x! + 1, b: y, c: -1, d: 0 });
+  });
+
+  it('replaces one leftover with a covered dish when the table is still full', () => {
     const t = start(['a', 'b', 'c']);
-    t.call('a', 0); t.call('b', 1); t.call('c', 2);
-    t.grab('a', 1); t.grab('b', 1); t.grab('c', 2);
-    expect(t.score('a')).toBe(0);
+    for (let i = 0; i < 5; i++) t.timeout();
+    const before = t.s.dishes;
+    t.timeout();
+    expect(t.s.round).toBe(3);
+    expect(t.s.dishes).toHaveLength(3);
+    const fresh = t.s.dishes.filter((d) => !before.some((old) => old.id === d.id));
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]).toMatchObject({ covered: true, leftover: 0 });
+    expect(before.map((d) => d.food)).not.toContain(fresh[0]!.food);
+    expect(t.s.tasterId).toBe('a');
+    expect(snapshotForDibs(t.s, 'b').dibs!.dishes.find((d) => d.covered)!.value).toBeNull();
   });
 
   it('time running out keeps your word for you, and marks you away', () => {

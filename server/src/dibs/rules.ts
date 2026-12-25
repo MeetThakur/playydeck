@@ -2,6 +2,7 @@ import { DibsResult, type DibsOutcome } from '@whoami/shared';
 
 export interface Hand {
   playerId: string;
+  score?: number;
   call: string | null;
   grab: string | null;
 }
@@ -30,10 +31,12 @@ export function resolveDish(dishId: string, value: number, slap: number, hands: 
     };
   }
   if (owners.length === 1) {
+    const thief = thieves[0];
+    const paid = thief ? Math.min(slap, thief.score ?? slap) : 0;
     return {
       outcomes: [
-        ...out(owners, DibsResult.KEPT, value + slap * thieves.length),
-        ...out(thieves, DibsResult.SLAPPED, -slap),
+        ...out(owners, DibsResult.KEPT, value + paid),
+        ...out(thieves, DibsResult.SLAPPED, paid ? -paid : 0),
       ],
       eaten: true,
     };

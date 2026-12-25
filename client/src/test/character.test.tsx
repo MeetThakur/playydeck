@@ -25,12 +25,24 @@ describe('Your character', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Change your character' }));
     const sheet = within(screen.getByRole('dialog'));
-    for (const name of ['Teal', 'Ghost', 'Top hat']) await user.click(sheet.getByRole('radio', { name }));
+    await user.click(sheet.getByRole('radio', { name: 'Teal' }));
+    await user.click(sheet.getByRole('tab', { name: 'Shape' }));
+    await user.click(sheet.getByRole('radio', { name: 'Bunny' }));
+    await user.click(sheet.getByRole('tab', { name: 'Hat' }));
+    await user.click(sheet.getByRole('radio', { name: 'Wizard hat' }));
+    await user.click(sheet.getByRole('tab', { name: 'Face' }));
+    await user.click(sheet.getByRole('radio', { name: 'Freckles' }));
     await user.click(sheet.getByRole('button', { name: 'That’s me' }));
-    expect(storedLook()).toEqual({ color: 'teal', shape: 'ghost', hat: 'tophat' });
+    const look = { color: 'teal', shape: 'bunny', hat: 'wizard', extra: 'freckles' };
+    expect(storedLook()).toEqual(look);
     await user.type(screen.getByLabelText('Your name'), 'Maya');
     await user.click(screen.getByRole('button', { name: 'Create a room' }));
-    expect(socket.last('create_room')).toMatchObject({ name: 'Maya', look: { color: 'teal', shape: 'ghost', hat: 'tophat' } });
+    expect(socket.last('create_room')).toMatchObject({ name: 'Maya', look });
+  });
+
+  it('keeps the saved character from before face accessories', () => {
+    localStorage.setItem('playdeck.look', JSON.stringify({ color: 'amber', shape: 'ghost', hat: 'bow' }));
+    expect(storedLook()).toEqual({ color: 'amber', shape: 'ghost', hat: 'bow', extra: 'none' });
   });
 
   it('survives nonsense in storage', () => {
@@ -40,15 +52,27 @@ describe('Your character', () => {
 
   it('cannot take a colour somebody in the room already has', async () => {
     const { socket } = show({
-      gameType: 'blindspot', looks: { a: { shape: 'heart', hat: 'bow' } },
+      gameType: 'blindspot', looks: { a: { shape: 'heart', hat: 'bow', extra: 'monocle' } },
       players: [player({ id: 'a', name: 'Ann', color: 'coral', isHost: true }), player({ id: 'b', name: 'Bob', color: 'lime' })],
     });
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Change your character' }));
     const sheet = within(screen.getByRole('dialog'));
     expect(sheet.getByRole('radio', { name: 'Green, taken' })).toBeDisabled();
+    expect(sheet.getByRole('tab', { name: 'Colour' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(sheet.getByRole('tab', { name: 'Shape' })).toHaveFocus();
     expect(sheet.getByRole('radio', { name: 'Heart' })).toBeChecked();
+    await user.tab();
+    expect(sheet.getByRole('radio', { name: 'Heart' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(sheet.getByRole('radio', { name: 'Drop' })).toBeChecked();
+    await user.click(sheet.getByRole('tab', { name: 'Hat' }));
     await user.click(sheet.getByRole('radio', { name: 'Halo' }));
-    expect(socket.last('set_look')).toMatchObject({ look: { color: 'coral', shape: 'heart', hat: 'halo' } });
+    expect(socket.last('set_look')).toMatchObject({ look: { color: 'coral', shape: 'drop', hat: 'halo', extra: 'monocle' } });
+    await user.click(sheet.getByRole('tab', { name: 'Face' }));
+    expect(sheet.getByRole('radio', { name: 'Monocle' })).toBeChecked();
+    await user.click(sheet.getByRole('radio', { name: 'Beard' }));
+    expect(socket.last('set_look')).toMatchObject({ look: { color: 'coral', shape: 'drop', hat: 'halo', extra: 'beard' } });
   });
 });
