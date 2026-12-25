@@ -116,7 +116,7 @@ function ShoveTable({ s, d }: { s: RoomSnapshot; d: ShoveSnapshot }) {
   const credit = !!moment && typeof moment !== 'string' && (moment.kind === 'banana' || moment.kind === 'fall');
   const prompt = canPlace ? 'You’re out. Hide a banana skin.' : locked ? 'Aim locked' : 'Pull back to aim';
   const checking = aiming && left !== null && d.timer ? Math.max(0, left / d.timer.totalMs) : 0;
-  return <Stage s={s} board={s.players.length <= 5} info={{
+  return <Stage s={s} board info={{
     active: aiming ? waiters.map((p) => p.id) : [],
     detail: (person) => {
       const p = d.players.find((p) => p.id === person.id);
@@ -158,9 +158,9 @@ function ShoveTable({ s, d }: { s: RoomSnapshot; d: ShoveSnapshot }) {
     </div>
   </div>}>
     <div className="relative flex min-h-0 flex-1 flex-col items-center px-2 sm:px-5">
-      <div className="flex w-full max-w-[950px] shrink-0 items-end justify-between gap-2 px-2 pt-1 sm:px-5">
+      <div className="pointer-events-none z-10 flex w-full max-w-[950px] shrink-0 items-end justify-between gap-2 px-2 pt-1 sm:px-5 lg:absolute lg:inset-x-0 lg:top-0 lg:mx-auto lg:items-start">
         <div>
-          <h2 className="font-display text-[clamp(1.35rem,3.5vw,2.35rem)] leading-tight">{SHAPE_NAMES[d.table.shape]}</h2>
+          <h2 className="font-display text-[clamp(1.35rem,3.5vw,2.35rem)] leading-tight lg:max-w-min lg:text-3xl lg:leading-none">{SHAPE_NAMES[d.table.shape]}</h2>
           <span className="text-sm font-bold text-on-table-soft">Bout {d.bout} of {d.totalBouts}</span>
         </div>
         {aiming && <div className="flex shrink-0 items-center gap-1.5 pb-1 text-sm font-bold text-on-table-soft">

@@ -220,16 +220,19 @@ export function useMedia(q: string): boolean {
 }
 
 /** Everyone else, sitting across the table. They watch whoever is playing. */
-function Rivals({ s, info, column }: { s: RoomSnapshot; info: SeatInfo; column?: boolean }) {
-  const rivals = s.players.filter((p) => p.id !== s.youId);
+function Rivals({ s, info, column, side }: { s: RoomSnapshot; info: SeatInfo; column?: boolean; side?: 'left' | 'right' }) {
+  const all = s.players.filter((p) => p.id !== s.youId);
+  const left = Math.ceil(all.length / 2);
+  const rivals = !side ? all : side === 'left' ? all.slice(0, left) : all.slice(left);
   const at = rivals.findIndex((p) => info.active?.includes(p.id));
-  const size = useMedia(ROOMY) ? 62 : rivals.length > 5 ? 36 : 46;
+  const packed = !!column && rivals.length > 3;
+  const size = useMedia(ROOMY) && !packed ? 62 : rivals.length > 5 ? 36 : 46;
   return (
-    <ul aria-label="Players" className={column ? 'relative z-10 flex w-36 shrink-0 flex-col items-center justify-center gap-5 pl-5' : 'relative z-10 mx-auto flex w-full max-w-3xl shrink-0 items-start justify-center gap-1 px-3 pb-1 pt-1 sm:gap-6'}>
+    <ul aria-label="Players" className={column ? `relative z-10 flex w-36 shrink-0 flex-col items-center justify-center ${packed ? 'gap-3' : 'gap-5'} ${side === 'right' ? 'pr-5' : 'pl-5'}` : 'relative z-10 mx-auto flex w-full max-w-3xl shrink-0 items-start justify-center gap-1 px-3 pb-1 pt-1 sm:gap-6'}>
       <AnimatePresence initial={false} mode="popLayout">
         {rivals.map((p, i) => (
           <motion.li key={p.id} layout initial={{ opacity: 0, y: -60 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -60 }} transition={SPRING} className={column ? 'w-full min-w-0' : 'min-w-0 max-w-28 flex-1'}>
-            <Seat s={s} p={p} info={info} size={size} look={column ? { x: 0.8, y: at < 0 || at === i ? 0 : Math.sign(at - i) * 0.6 } : at < 0 || at === i ? { x: 0, y: 0.7 } : { x: Math.sign(at - i), y: 0.2 }} />
+            <Seat s={s} p={p} info={info} size={size} look={column ? { x: side === 'right' ? -0.8 : 0.8, y: at < 0 || at === i ? 0 : Math.sign(at - i) * 0.6 } : at < 0 || at === i ? { x: 0, y: 0.7 } : { x: Math.sign(at - i), y: 0.2 }} />
           </motion.li>
         ))}
       </AnimatePresence>
@@ -278,23 +281,24 @@ export function Stage({ s, info, tray, menu, rivals = true, board, children }: {
   s: RoomSnapshot; info: SeatInfo; tray: ReactNode; menu?: ReactNode; children: ReactNode;
   /** False when the game itself draws everyone else (give each of them a `data-seat`). */
   rivals?: boolean;
-  /** For square boards: on wide screens, seat rivals down the side so the board can use the full height. */
+  /** For square boards: on wide screens, seat rivals down the side (both sides when there are more than four) so the board can use the full height. */
   board?: boolean;
 }) {
   const me = s.players.find((p) => p.id === s.youId);
   const column = useMedia(WIDE) && !!board;
+  const bothSides = s.players.length > 5;
   return (
     <div className="cloth flex h-dvh flex-col overflow-hidden">
       <ConnectionBanner />
       <TopBar s={s} menu={menu} />
       {rivals && !column && <Rivals s={s} info={info} />}
       <div className="flex min-h-0 flex-1">
-        {rivals && column && <Rivals s={s} info={info} column />}
+        {rivals && column && <Rivals s={s} info={info} column side={bothSides ? 'left' : undefined} />}
       <main className="relative flex min-h-0 min-w-0 flex-1 select-none flex-col" aria-label={GAME_NAMES[s.gameType]}>
         {children}
         {s.phase === 'PAUSED' && <Paused s={s} />}
       </main>
-        {column && <div className="w-20 shrink-0 xl:w-36" />}
+        {column && (rivals && bothSides ? <Rivals s={s} info={info} column side="right" /> : <div className="w-20 shrink-0 xl:w-36" />)}
       </div>
       <footer className="relative z-20 shrink-0 rounded-t-[32px] bg-tray px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_40px_-18px_rgb(0_0_0/.5)] sm:px-5">
         <div className="mx-auto flex max-w-5xl items-center gap-3 sm:gap-5">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, MessageSquareText, Mic, MoreHorizontal, PanelRightClose, PanelRightOpen, SkipForward, Square, UserMinus } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import { Piece, type Mood } from '../../ui/Piece';
 import { HeadCard } from '../../ui/Scene';
 import { Prompt, Stage, TurnCue } from '../../ui/Stage';
 import { ClueDrawer } from './ClueDrawer';
+import { seatPlan, type SeatSpot } from './seats';
 
 const QUICK_QUESTIONS = [
   'Am I a real person?',
@@ -23,15 +24,6 @@ const QUICK_QUESTIONS = [
   'Am I an animal?',
   'Am I famous right now?',
 ];
-
-/** Arc positions inside the cloth area, percentages from top-left. */
-function rivalPositions(count: number): { x: number; y: number; tilt: number }[] {
-  if (count <= 0) return [];
-  if (count === 1) return [{ x: 50, y: 28, tilt: -2 }];
-  if (count === 2) return [{ x: 26, y: 31, tilt: -4 }, { x: 74, y: 31, tilt: 4 }];
-  if (count === 3) return [{ x: 18, y: 37, tilt: -5 }, { x: 50, y: 21, tilt: 0 }, { x: 82, y: 37, tilt: 5 }];
-  return [{ x: 15, y: 40, tilt: -5 }, { x: 38, y: 21, tilt: -2 }, { x: 62, y: 21, tilt: 2 }, { x: 85, y: 40, tilt: 5 }];
-}
 
 function useBriefLock(): [boolean, () => void] {
   const [locked, setLocked] = useState(false);
@@ -106,7 +98,21 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
 
   const me = s.players.find((p) => p.id === s.youId);
   const rivals = s.players.filter((p) => p.id !== s.youId);
-  const arc = useMemo(() => rivalPositions(rivals.length), [rivals.length]);
+  const cloth = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ w: number; h: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = cloth.current;
+    if (!el) return;
+    const measure = () => setRoom({ w: el.clientWidth || 960, h: el.clientHeight || 480, y: el.offsetTop });
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const answering = live === Phase.COLLECTING_ANSWERS || live === Phase.SHOWING_ANSWERS;
+  const plan = useMemo(() => seatPlan(rivals.length, room?.w ?? 960, room?.h ?? 480, answering), [rivals.length, room, answering]);
+  const arc = plan.rivals;
 
   const questionText = live === Phase.COLLECTING_ANSWERS ? s.pending?.text : live === Phase.SHOWING_ANSWERS ? s.reveal?.text : null;
   const askerId = live === Phase.COLLECTING_ANSWERS ? s.pending?.askerId : live === Phase.SHOWING_ANSWERS ? s.reveal?.askerId : null;
@@ -148,13 +154,8 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
   };
 
   // Spot position of the active player for the overhead lamp glow.
-  const lampPos = useMemo(() => {
-    if (!activeId) return { x: 50, y: 45 };
-    if (activeId === s.youId) return { x: 50, y: 74 };
-    const idx = rivals.findIndex((p) => p.id === activeId);
-    const pos = arc[idx];
-    return pos ? { x: pos.x, y: pos.y + 4 } : { x: 50, y: 45 };
-  }, [activeId, arc, rivals, s.youId]);
+  const lit = activeId === s.youId ? plan.you : arc[rivals.findIndex((p) => p.id === activeId)];
+  const lampAt = lit ? `${lit.x}% ${(room?.y ?? 0) + lit.top + 32 + lit.size / 2}px` : '50% 45%';
 
   const closeGuessers = s.players.filter((p) => p.id !== s.youId && !p.solved && p.wrongGuesses > 0);
   const awayPlayers = s.players.filter((p) => p.id !== s.youId && (!p.connected || p.afk));
@@ -322,23 +323,22 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 transition-all duration-500 ease-out-expo"
             style={{
-              background: `radial-gradient(circle at ${lampPos.x}% ${lampPos.y}%, color-mix(in oklab, var(--accent) 26%, transparent) 0%, transparent 40%)`,
+              background: `radial-gradient(circle at ${lampAt}, color-mix(in oklab, var(--accent) 26%, transparent) 0%, transparent 40%)`,
             }}
           />
 
           {/* Subtle semicircle arc line on the felt */}
-          <svg
+          {plan.shape !== 'row' && <svg
             aria-hidden="true"
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
           >
             <ellipse cx="50" cy="48" rx="38" ry="26" fill="none" stroke="var(--on-table)" strokeWidth="0.6" strokeDasharray="2 2.4" />
-          </svg>
+          </svg>}
 
-          {/* Rivals seated along the upper semicircle */}
           {/* The question has its own space, so it never covers anybody's card. */}
-          <div className="relative z-20 grid h-[84px] shrink-0 place-items-center px-3 sm:h-24">
+          <div className={`relative z-20 grid shrink-0 place-items-center px-3 sm:h-24 ${live === Phase.SHOWING_ANSWERS || isVoiceQuestion ? 'h-[84px]' : 'h-1'}`}>
             <AnimatePresence mode="wait">
               {questionText && askerId && (
                 <motion.div
@@ -359,9 +359,8 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
               )}
             </AnimatePresence>
           </div>
-          <div aria-label="Players" className="relative min-h-0 w-full flex-1">
-            {rivals.map((p, i) => {
-              const pos = arc[i] ?? { x: 50, y: 30, tilt: 0 };
+          <div ref={cloth} aria-label="Players" className="relative min-h-0 w-full flex-1">
+            {room && rivals.map((p, i) => {
               const active = activeId === p.id;
               const pendingToken = live === Phase.COLLECTING_ANSWERS && s.pending?.required.includes(p.id)
                 ? { answered: s.pending.answeredBy.includes(p.id) }
@@ -375,13 +374,11 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
                   key={p.id}
                   p={p}
                   s={s}
-                  x={pos.x}
-                  y={pos.y}
-                  tilt={pos.tilt}
-                  size={rivals.length >= 4 ? 68 : rivals.length === 3 ? 76 : 86}
+                  spot={arc[i]!}
+                  widest={plan.shape === 'stack' ? room.w / rivals.length : 144}
                   active={active}
                   mood={moodFor(p)}
-                  look={activeId === s.youId ? { x: 0, y: 0.8 } : { x: active ? 0 : Math.sign(50 - pos.x) * 0.4, y: 0.35 }}
+                  look={activeId === s.youId ? { x: 0, y: 0.8 } : { x: active ? 0 : Math.sign(50 - arc[i]!.x) * 0.4, y: 0.35 }}
                   pendingToken={pendingToken}
                   revealedAnswer={revealedAnswer}
                   cardRef={setCardRef(p.id)}
@@ -391,16 +388,14 @@ export function BlindspotTable({ snapshot: s }: { snapshot: RoomSnapshot }) {
             })}
 
             {/* You, at the bottom of the cloth facing yourself with a big "?" forehead card */}
-            {me && (
+            {room && me && (
               <PlayerSeat
                 key={me.id}
                 p={me}
                 s={s}
                 isYou
-                x={50}
-                y={78}
-                tilt={-2}
-                size={96}
+                spot={plan.you}
+                widest={144}
                 active={activeId === me.id}
                 mood={moodFor(me)}
                 look={{ x: 0, y: -0.7 }}
@@ -503,10 +498,8 @@ function PlayerSeat({
   p,
   s,
   isYou,
-  x,
-  y,
-  tilt,
-  size,
+  spot,
+  widest,
   active,
   mood,
   look,
@@ -518,10 +511,9 @@ function PlayerSeat({
   p: PlayerSnapshot;
   s: RoomSnapshot;
   isYou?: boolean;
-  x: number;
-  y: number;
-  tilt: number;
-  size: number;
+  spot: SeatSpot;
+  /** Room for the name card, in pixels. */
+  widest: number;
   active: boolean;
   mood: Mood;
   look: { x: number; y: number };
@@ -541,13 +533,13 @@ function PlayerSeat({
       data-testid={`player-${p.name}`}
       data-active={active ? 'true' : 'false'}
       data-seat={p.id}
-      style={{ left: `${x}%`, top: `${y}%` }}
+      style={{ left: `${spot.x}%`, top: spot.top }}
       animate={{
-        scale: active ? 1.1 : 1,
+        scale: active && widest > 120 ? 1.1 : 1,
         y: active ? (isYou ? -10 : 10) : 0,
       }}
       transition={SPRING}
-      className="absolute -translate-x-1/2 -translate-y-1/2"
+      className="absolute -translate-x-1/2 transition-[left,top] duration-500 ease-out-expo"
     >
       <button
         type="button"
@@ -558,8 +550,8 @@ function PlayerSeat({
         {/* Forehead identity card with 3D flip reveal */}
         <div
           ref={cardRef}
-          className="absolute -top-3 z-10 w-[112%] min-w-22 max-w-36 [perspective:600px]"
-          style={{ transform: `rotate(${tilt}deg)` }}
+          className="absolute -top-3 z-10 w-[112%] [perspective:600px]"
+          style={{ transform: `rotate(${spot.tilt}deg)`, minWidth: Math.min(88, widest - 6), maxWidth: widest - 6 }}
         >
           <motion.div
             animate={{ rotateY: flippedOpen ? 0 : 180 }}
@@ -592,16 +584,15 @@ function PlayerSeat({
         <span className={`relative block transition-transform ${em ? 'scale-110' : ''} group-hover:-translate-y-0.5`}>
           <Piece
             color={p.color}
-            size={size}
+            size={spot.size}
             mood={mood}
             look={look}
             crown={p.solved}
-            className="max-sm:w-[64px]"
           />
         </span>
 
         {/* Name + score */}
-        <span className="mt-1 flex max-w-32 flex-col items-center leading-tight">
+        <span className="mt-1 flex flex-col items-center leading-tight" style={{ maxWidth: Math.min(128, widest - 16) }}>
           <span className="max-w-full truncate text-sm font-bold text-on-table">
             {p.name}{isYou ? ' (you)' : ''}
           </span>
