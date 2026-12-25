@@ -2,6 +2,10 @@
 
 *Eleven quick multiplayer games for friends, in the browser.* Make a room, send the link, play. Works on laptops and phones, light and dark.
 
+[![Watch the Playdeck trailer](docs/media/trailer.jpg)](docs/media/trailer.mp4)
+
+*▶ [Watch the 35-second trailer](docs/media/trailer.mp4) (sound on), filmed from the real games and sped up in places.*
+
 | Game | Players | In one line |
 |---|---|---|
 | **Pivot!** | 1–8 | All of you carry one sofa. Mind the vase. |
@@ -28,6 +32,29 @@
 [The games](#the-games) · [Repo layout](#repo-layout) · [Setup](#setup) · [Develop](#develop) · [Test](#test) · [Configuration](#configuration) · [Accounts](#accounts-optional) · [Deploy](#deploy) · [Known limitations](#known-limitations) · [Security notes](#security-notes)
 
 ## The games
+
+<table>
+<tr>
+<td width="33%"><img src="docs/media/pivot.jpg" alt="Four movers turning a sofa through a hallway"><br><b>Pivot!</b></td>
+<td width="33%"><img src="docs/media/hangon.jpg" alt="Climbers on one rope catching a friend who slipped"><br><b>Hang On</b></td>
+<td width="33%"><img src="docs/media/fine.jpg" alt="Tentacles across a submarine control panel"><br><b>Everything's Fine</b></td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/media/dibs.jpg" alt="Five arms grabbing dishes at once"><br><b>Dibs</b></td>
+<td width="33%"><img src="docs/media/forgery.jpg" alt="Four drawings, one stamped FAKE"><br><b>Forgery</b></td>
+<td width="33%"><img src="docs/media/rankpanic.jpg" alt="Ranking the best thing to be stuck in for six hours"><br><b>Rank Panic</b></td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/media/blindspot.jpg" alt="Friends wearing cards that only the others can read"><br><b>Blindspot</b></td>
+<td width="33%"><img src="docs/media/storychain.jpg" alt="A story line that reads: The mayor arrived, wearing only a gondola"><br><b>Storychain</b></td>
+<td width="33%"><img src="docs/media/shove.jpg" alt="Pieces knocked off a round table"><br><b>Shove</b></td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/media/barricade.jpg" alt="A board of walls around a crown"><br><b>Barricade</b></td>
+<td width="33%"><img src="docs/media/battleship.jpg" alt="A battleship on fire and sinking"><br><b>Battleship</b></td>
+<td width="33%"><img src="docs/media/home.jpg" alt="The homepage with all eleven games"><br><b>The homepage</b></td>
+</tr>
+</table>
 
 ### Pivot!
 Everyone holds one heavy thing by the edge and pushes where they steer. Push together and it moves; push apart and it turns. Holding the button lets you shuffle round to a better spot. Six houses, from a sofa through one door to Grandad, asleep, past three cats. Bumps and breakages come off a £500 deposit, being late costs £150 and another go, and at zero you're fired.
@@ -94,6 +121,7 @@ client/   React 19 + Vite 7 + Tailwind CSS 4 + motion
   src/screens/<game>/   one folder per game (`game/` on the server is Blindspot)
 DESIGN.md               the design rules; read before touching the client
 docs/MANUAL_TESTING.md  checklist for real browsers, phones and bad networks
+docs/media/             trailer and screenshots
 supabase/               optional schema for login, friends and cloud lists
 render.yaml             Render blueprint for the server
 ```
